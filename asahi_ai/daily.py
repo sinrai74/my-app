@@ -42,8 +42,10 @@ def _sha(b: bytes) -> str:
 
 
 # ---------------------------------------------------------------- 学習（週1回）
-def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1, 2)) -> list[dict]:
-    """end までのデータで lag ごとにモデルを作る。検証は最後の 90 日。"""
+def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1, 2), pre: bool = False) -> list[dict]:
+    """end までのデータで lag ごとにモデルを作る。検証は最後の 90 日。
+    pre=True なら、lag 1 の朝のモデルを保存したあと、同じ特徴量に展示タイム（beforeinfo.EX）を足した
+    直前のモデルを models/pre/ に作る（Project 23。メモリのため、朝のモデルを空けてから順に学習する）。"""
     import gc
     raw = data_dir / "raw"
     ys = list(range(end.year - years, end.year + 1))
@@ -81,9 +83,41 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         metas.append(meta)
         print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
-        del f, tr, va, m
+        del tr, va, m
+        gc.collect()
+        if pre and lag == 1:
+            metas.append(_train_pre(data_dir, data["results"], f, cols, meta, t0, v0, end))
+        del f
         gc.collect()
     return metas
+
+
+def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: list[str], base_meta: dict,
+               t0, v0, end) -> dict:
+    import gc
+    from . import beforeinfo
+    ex = beforeinfo.ex_from_results(results).set_index(["race_id", "lane"])
+    key = pd.MultiIndex.from_arrays([f["race_id"], f["lane"].astype(int)])
+    for k in beforeinfo.EX:
+        f[k] = ex[k].reindex(key).to_numpy()
+    pcols = cols + beforeinfo.EX
+    tr, va = f[(f["date"] >= t0) & (f["date"] < v0)], f[f["date"] >= v0]
+    m = model.StrengthModel().fit(tr, va, pcols)
+    out = data_dir / "models" / "pre"
+    out.mkdir(parents=True, exist_ok=True)
+    m.booster.save_model(str(out / "model.txt"), num_iteration=m.booster.best_iteration)
+    txt = (out / "model.txt").read_bytes()
+    meta = {"kind": "pre", "lag": 1, "features": pcols, "temp": m.temp, "lam": list(m.lam),
+            "base_model_sha256": base_meta["model_sha256"], "train": base_meta["train"], "valid": base_meta["valid"],
+            "best_iter": int(m.booster.best_iteration), "model_sha256": _sha(txt), "code_commit": _code_commit(),
+            "parser_version": PARSER_VERSION, "layout_version": LAYOUT_VERSION,
+            "created_at": now_jst().isoformat(timespec="seconds"), "n_train_races": int(tr["race_id"].nunique()),
+            "ex_coverage": float(f["ex"].notna().mean())}
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
+    del tr, va, m
+    gc.collect()
+    return meta
 
 
 class LoadedModel(model.StrengthModel):
@@ -181,7 +215,8 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     # 特徴量の写し
     fdir = data_dir / "features" / str(d.year)
     fdir.mkdir(parents=True, exist_ok=True)
-    fcsv = f[["race_id", "lane", "racer_no"] + m.features].to_csv(index=False).encode("utf-8")
+    fcsv = f[["race_id", "lane", "racer_no"] + [c for c in m.features if c not in ("race_id", "lane", "racer_no")]
+             ].to_csv(index=False).encode("utf-8")
     (fdir / f"{d.isoformat()}.csv.gz").write_bytes(gzip.compress(fcsv, mtime=0))
     k_files = sorted(p.name for p in (data_dir / "raw" / "K").rglob("*.lzh")
                      if p.stem[1:] <= f"{d - dt.timedelta(days=lag):%y%m%d}" and p.stem[1:] >= f"{d - dt.timedelta(days=760):%y%m%d}")
@@ -264,6 +299,7 @@ def main(argv=None) -> int:
     t.add_argument("--end")
     t.add_argument("--years", type=int, default=3)
     t.add_argument("--cache")
+    t.add_argument("--pre", action="store_true", help="直前のモデル（models/pre/）も作る")
     mo = sub.add_parser("morning")
     mo.add_argument("--data", required=True)
     mo.add_argument("--date")
@@ -277,7 +313,7 @@ def main(argv=None) -> int:
     today = now_jst().date()
     if a.cmd == "train":
         end = dt.date.fromisoformat(a.end) if a.end else today - dt.timedelta(days=1)
-        train(data, end, a.years, Path(a.cache) if a.cache else None)
+        train(data, end, a.years, Path(a.cache) if a.cache else None, pre=a.pre)
     elif a.cmd == "morning":
         d = dt.date.fromisoformat(a.date) if a.date else today
         r = run_morning(data, d, Path(a.cache) if a.cache else None)

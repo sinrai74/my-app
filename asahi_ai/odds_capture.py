@@ -125,8 +125,20 @@ def _save_and_push(data: Path, path: Path, rec):
         print("PUSH_DEFERRED", flush=True)
 
 
+def _pre_predict(data: Path, day: dt.date, rid: str, bhtml: bytes, now, stats: dict):
+    """直前の予測（Project 23）。どんな失敗でもオッズの記録は止めない。ログには件数だけを出す（中身は出さない）。"""
+    try:
+        from . import pre
+        rec = pre.predict(data, day, rid, bhtml, now=now)
+        _save_and_push(data, pre.path_for(data, day, rid), rec)
+        key = "pre_ok" if rec.get("status") == "ok" else "pre_" + str(rec.get("status"))
+    except Exception:  # noqa: BLE001
+        key = "pre_error"
+    stats[key] = stats.get(key, 0) + 1
+
+
 def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=lambda: dt.datetime.now(JST),
-        news=None) -> dict:
+        news=None, pre_enabled: bool = False) -> dict:
     t_start = now()
     pred = data / "predictions" / str(day.year) / f"{day.isoformat()}.jsonl"
     if not pred.exists():
@@ -227,6 +239,8 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
                     import gzip
                     _save_and_push(data, bpath, gzip.compress(bhtml, mtime=0))
                     stats["beforeinfo"] = stats.get("beforeinfo", 0) + 1
+                    if pre_enabled:
+                        _pre_predict(data, day, rid, bhtml, now, stats)
                 else:
                     stats["beforeinfo_failed"] = stats.get("beforeinfo_failed", 0) + 1
         print(f"ODDS {len(done)}/{len(jobs)} {label} status={rec['capture_status']} n={rec['n_odds']} "
@@ -258,9 +272,10 @@ def main(argv=None) -> int:
     ap.add_argument("--data", required=True)
     ap.add_argument("--date")
     ap.add_argument("--stop-after-min", type=float, default=330)
+    ap.add_argument("--pre", action="store_true", help="締切3分前に直前の予測も記録する（Project 23）")
     a = ap.parse_args(argv)
     day = dt.date.fromisoformat(a.date) if a.date else dt.datetime.now(JST).date()
-    r = run(Path(a.data), day, a.stop_after_min)
+    r = run(Path(a.data), day, a.stop_after_min, pre_enabled=a.pre)
     r["pushed"] = flush(Path(a.data))
     print("ODDS_DONE " + json.dumps(r), flush=True)
     with open("odds_result.json", "w") as f:
