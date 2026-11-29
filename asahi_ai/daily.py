@@ -86,14 +86,14 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
         del tr, va, m
         gc.collect()
         if pre and lag == 1:
-            metas.append(_train_pre(data_dir, data["results"], f, cols, meta, t0, v0, end))
+            metas.append(_train_pre(data_dir, data["results"], f, cols, meta, t0, v0, end, data.get("race_conditions")))
         del f
         gc.collect()
     return metas
 
 
 def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: list[str], base_meta: dict,
-               t0, v0, end) -> dict:
+               t0, v0, end, conds: pd.DataFrame | None = None) -> dict:
     import gc
     from . import beforeinfo
     ex = beforeinfo.ex_from_results(results).set_index(["race_id", "lane"])
@@ -101,6 +101,11 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: lis
     for k in beforeinfo.EX:
         f[k] = ex[k].reindex(key).to_numpy()
     pcols = cols + beforeinfo.EX
+    if conds is not None:
+        wv = beforeinfo.wave_from_conditions(conds).drop_duplicates("race_id").set_index("race_id")
+        for k in beforeinfo.WAVE:
+            f[k] = wv[k].reindex(f["race_id"]).to_numpy()
+        pcols = pcols + beforeinfo.WAVE
     tr, va = f[(f["date"] >= t0) & (f["date"] < v0)], f[f["date"] >= v0]
     m = model.StrengthModel().fit(tr, va, pcols)
     out = data_dir / "models" / "pre"

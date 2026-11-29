@@ -21,7 +21,7 @@ def _setup(tmp: Path, base_sha="BASE", morning_sha="BASE"):
     n = 600 * 6
     X = pd.DataFrame({"lane": np.tile(np.arange(1, 7), 600).astype("float32"),
                       "x": rng.normal(size=n).astype("float32"),
-                      **{k: rng.normal(size=n).astype("float32") for k in beforeinfo.EX}})
+                      **{k: rng.normal(size=n).astype("float32") for k in beforeinfo.EX + beforeinfo.WAVE}})
     y = (rng.random(n) < 1 / 6).astype(int)
     b = lgb.train({"objective": "binary", "verbose": -1, "num_leaves": 4}, lgb.Dataset(X, y), 5)
     mdir = tmp / "models" / "pre"
@@ -61,6 +61,8 @@ class TestPre(unittest.TestCase):
             self.assertTrue(rec["sum_ok"])
             self.assertEqual(len(rec["tri"]), 120)
             self.assertEqual(rec["n_ex"], 5)                        # 展示タイムが空の艇は数えない
+            self.assertEqual(rec["weather"]["w_wave"], 3.0)          # 波高・風速はページの値を使う
+            self.assertEqual(rec["weather"]["w_speed"], 4.0)
             self.assertEqual(pre.path_for(tmp, d, "202612010101").name, "202612010101.json")
 
     def test_base_mismatch_and_missing(self):

@@ -3,7 +3,7 @@
 朝の予測で保存した特徴量の写し（features/<年>/<日>.csv.gz）に、締切3分前の直前情報のページから読んだ
 展示タイムの特徴量（beforeinfo.EX）を足して、直前のモデル（models/pre/）で予測する。
 - 公式サイトへの新しいアクセスはしない（オッズの記録がすでに取ったページを使う）。
-- 気象は使わない（締切3分前の値とレースの時点の値がずれるため。Project 22）。
+- 気象は波高・風速だけ使う（Project 24。波が高いレースの1号艇の見すぎを直す）。風向・天候は使わない。
 - 直前のモデルは、朝のモデル（lag 1）と同じ学習の実行で、同じ特徴量に EX を足して作る（daily.train）。
   朝の予測に使ったモデルが、直前のモデルの元になったモデルと違うとき（meta の base_model_sha256）は予測しない。
 - 保存先：predictions_pre/<年>/<日>/<race_id>.json（非公開のデータリポジトリ）。公開リポジトリのログには件数だけを出す。
@@ -45,7 +45,7 @@ class _Day:
         if self.morning_sha != self.model.meta.get("base_model_sha256"):
             raise PreUnavailable("base_model_mismatch")
         self.f = pd.read_csv(io.BytesIO(gzip.decompress(fcsv.read_bytes())), dtype={"race_id": str, "racer_no": str})
-        base = [c for c in self.model.features if c not in beforeinfo.EX]
+        base = [c for c in self.model.features if c not in beforeinfo.EX + beforeinfo.WAVE]
         miss = [c for c in base if c not in self.f.columns]
         if miss:
             raise PreUnavailable("feature_mismatch")
@@ -89,6 +89,11 @@ def predict(data: Path, day: dt.date, race_id: str, html: bytes, now=lambda: dt.
         ex = beforeinfo.ex_features(p["boats"])
         for k in beforeinfo.EX:
             rows[k] = [ex.get(int(ln), {}).get(k) for ln in rows["lane"]]
+        wv = beforeinfo.wave_features(p["weather"])
+        for k in beforeinfo.WAVE:
+            if k in d.model.features:
+                rows[k] = wv[k]
+        rec["weather"] = {**wv, "title": p["weather"].get("title")}
         rows[d.model.features] = rows[d.model.features].astype("float32")
         pr = d.model.predict(rows).iloc[0]
         p1 = [float(pr[f"p_win_{i}"]) for i in range(1, 7)]

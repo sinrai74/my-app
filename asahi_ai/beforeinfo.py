@@ -100,6 +100,9 @@ def parse(html: bytes | str) -> dict:
 
 
 EX = ["ex", "ex_rank", "ex_diff", "ex_gap_best"]
+# 波高・風速（Project 24）：波が高いとモデルは1号艇を高く見すぎる（6〜9cm で約 −4〜−6pt）。特徴量に入れると ±1pt ほどに縮む。
+# 学習は K（レースの時点）の値、本番は締切3分前のページの値（ずれがあるので、たまったら照合する）。
+WAVE = ["w_wave", "w_speed"]
 
 
 def ex_features(boats: dict) -> dict[int, dict]:
@@ -130,3 +133,17 @@ def ex_from_results(results):
     out = r[["race_id", "lane"] + EX].copy()
     out[EX] = out[EX].astype("float32")
     return out
+
+
+def wave_from_conditions(conds):
+    """学習用：公式の結果（K）の気象から WAVE を作る（レース単位の表）。"""
+    import pandas as pd
+    c = conds[["race_id", "wave_cm", "wind_speed_m"]].copy()
+    c["w_wave"] = pd.to_numeric(c["wave_cm"], errors="coerce").astype("float32")
+    c["w_speed"] = pd.to_numeric(c["wind_speed_m"], errors="coerce").astype("float32")
+    return c[["race_id"] + WAVE]
+
+
+def wave_features(weather: dict) -> dict:
+    """本番用：直前情報のページの気象から WAVE を作る。"""
+    return {"w_wave": weather.get("wave_cm"), "w_speed": weather.get("wind_speed_m")}
