@@ -23,6 +23,10 @@ WINDOWS = [
     ("m60", ["venue", "motor_no"], 60),
     ("m120", ["venue", "motor_no"], 120),
     ("vl365", ["venue", "lane"], 365),
+    # 追加（Project 22、2026-11-29 の下調べ：2025・2026 の両方で 1着・3連単の対数損失が良くなった）
+    ("r90", ["racer_no"], 90),
+    ("vl90", ["venue", "lane"], 90),
+    ("rl730", ["racer_no", "lane"], 730),
 ]
 
 
@@ -164,8 +168,35 @@ RELATIVE = ["nat_win", "nat_2r", "motor_2r", "cls", "r30_top2", "r180_win", "r18
             "r180_exrank", "m120_top2"]
 
 
+# 隣と1号艇（Project 22）：内側の隣（艇番 −1）・外側の隣（艇番 +1）・1号艇のこの項目を、各艇の行に付ける
+NEIGHBOR = ["r180_st", "r180_win", "cls", "r180_mae", "nat_win", "rl365_win"]
+
+
+def neighbor_features(f: pd.DataFrame) -> pd.DataFrame:
+    """レースの単位で閉じた計算（同じ race_id の番組表の艇だけを見る）。相手がいなければ NaN。"""
+    base = f[["race_id", "lane"] + NEIGHBOR].copy()
+    base["lane"] = pd.to_numeric(base["lane"]).astype(int)
+    key = f[["race_id", "lane"]].copy()
+    key["lane"] = pd.to_numeric(key["lane"]).astype(int)
+    out = {}
+    for off, tag in ((-1, "in"), (1, "out")):
+        nb = base.copy()
+        nb["lane"] = nb["lane"] - off  # 相手の艇番 = 自分の艇番 + off
+        m = key.merge(nb.drop_duplicates(["race_id", "lane"]), on=["race_id", "lane"], how="left")
+        for c in NEIGHBOR:
+            out[f"g3_{tag}_{c}"] = m[c].to_numpy()
+    l1 = base[base["lane"] == 1].drop(columns=["lane"]).drop_duplicates("race_id")
+    m = key.merge(l1, on="race_id", how="left")
+    for c in NEIGHBOR:
+        out[f"g3_l1_{c}"] = m[c].to_numpy()
+    out["g3_st_vs_in"] = f["r180_st"].to_numpy() - out["g3_in_r180_st"]
+    out["g3_st_vs_l1"] = f["r180_st"].to_numpy() - out["g3_l1_r180_st"]
+    return pd.DataFrame({k: np.asarray(v, dtype="float32") for k, v in out.items()}, index=f.index)
+
+
 def _finish(f: pd.DataFrame, results: pd.DataFrame) -> pd.DataFrame:
     """レース内の比較と正解を付ける（レースの単位で閉じた計算なので、年ごとに分けても同じ）。"""
+    f = pd.concat([f, neighbor_features(f)], axis=1)
     rel = {}
     for c in RELATIVE:
         g = f.groupby("race_id")[c]

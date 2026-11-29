@@ -92,3 +92,33 @@ class TestAsOf(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNeighbor(unittest.TestCase):
+    def test_inside_outside_and_lane1(self):
+        # 2レース。2つ目は 3号艇が欠けている（番組表に無い）
+        rows = []
+        for rid, lanes in (("A", [1, 2, 3, 4, 5, 6]), ("B", [1, 2, 4, 5, 6])):
+            for ln in lanes:
+                v = {c: float(ln * 10 + (0 if rid == "A" else 100)) for c in features.NEIGHBOR}
+                rows.append({"race_id": rid, "lane": ln, **v})
+        f = pd.DataFrame(rows)
+        g = features.neighbor_features(f)
+        a = g[f["race_id"] == "A"].reset_index(drop=True)
+        self.assertTrue(np.isnan(a.loc[0, "g3_in_nat_win"]))         # 1号艇に内側の隣はいない
+        self.assertEqual(a.loc[2, "g3_in_nat_win"], 20.0)            # 3号艇の内側は2号艇
+        self.assertEqual(a.loc[2, "g3_out_nat_win"], 40.0)           # 3号艇の外側は4号艇
+        self.assertTrue(np.isnan(a.loc[5, "g3_out_nat_win"]))        # 6号艇に外側の隣はいない
+        self.assertTrue((a["g3_l1_nat_win"] == 10.0).all())          # 1号艇の値は全艇に同じ
+        self.assertAlmostEqual(a.loc[2, "g3_st_vs_in"], 10.0)        # 30 − 20
+        b = g[f["race_id"] == "B"].reset_index(drop=True)
+        self.assertTrue(np.isnan(b.loc[2, "g3_in_r180_st"]))         # 4号艇の内側（3号艇）がいない
+        self.assertEqual(b.loc[1, "g3_in_r180_st"], 110.0)           # レースをまたがない
+        self.assertEqual(list(g.index), list(f.index))
+
+    def test_added_windows_present(self):
+        h = hist_rows([("2024-03-01", "4001", "01", 1, 1, 10), ("2023-01-01", "4001", "01", 1, 2, 10)])
+        w = features.window_features(target(), h, lag=1)
+        self.assertEqual(w.loc[0, "r90_n"], 1)
+        self.assertEqual(w.loc[0, "rl730_n"], 2)
+        self.assertEqual(w.loc[0, "vl90_n"], 1)
