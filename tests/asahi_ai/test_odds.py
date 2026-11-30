@@ -117,6 +117,8 @@ class TestCapture(unittest.TestCase):
             self.assertTrue(all(2.9 <= r["minutes_before"] <= 10.1 for r in saved))  # 締切の 10 分前・3 分前
             self.assertEqual({r["snapshot"] for r in saved}, {"m10", "m3"})
             self.assertEqual(st["beforeinfo"], 6)                    # 直前情報は m3 のときに1回
+            self.assertEqual(st["odds2"], 6)                         # 2連単・2連複のページも m3 のときに1回
+            self.assertEqual(len(list(Path(tmp).glob("odds2/2026/2026-11-24/*_m3.html.gz"))), 6)
             self.assertEqual(len(list(Path(tmp).glob("beforeinfo/2026/2026-11-24/*_m3.html.gz"))), 6)
 
     @unittest.skipUnless(HAS_BS4, "bs4 が無い")

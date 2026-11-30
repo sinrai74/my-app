@@ -7,6 +7,7 @@ ranking_cache.json・daily_stats.json に載るので、実行中に10分ごと�
 各レースの締切の 10 分前と 3 分前に、公式の3連単オッズのページを1件ずつ取得する（取得の間隔は3秒以上）。
 保存先：データリポジトリ（非公開）の odds/<年>/<日>/<race_id>_m10.json・_m3.json。取得ごとに commit・push する。
 m3 のときは直前情報のページ（展示・気象）も1件取り、原本を beforeinfo/<年>/<日>/<race_id>_m3.html.gz に置く（直前のモデル用、Project 21）。
+m3 のときは2連単・2連複のオッズのページも1件取り、原本を odds2/<年>/<日>/<race_id>_m3.html.gz に置く（11/30 本人）。
 
 公開リポジトリのログには、レースの番号・予想の確率・買い目を出さない（件数と時刻だけ）。
 
@@ -109,6 +110,7 @@ def _push(data: Path, tries: int = 6, sleep=time.sleep) -> bool:
 
 
 BEFOREINFO = "https://www.boatrace.jp/owpc/pc/race/beforeinfo"
+ODDS2TF = "https://www.boatrace.jp/owpc/pc/race/odds2tf"   # 2連単・2連複
 
 
 def _save_and_push(data: Path, path: Path, rec):
@@ -267,6 +269,20 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
                         _pre_predict(data, day, rid, bhtml, now, stats)
                 else:
                     stats["beforeinfo_failed"] = stats.get("beforeinfo_failed", 0) + 1
+            # 2連単・2連複のオッズ（同じ1ページ）。締切3分前だけ（本人の判断 11/30 16:34、アクセスは約 +44回/日）。
+            # 表の形はまだ確かめていないので、原本を保存して解析はあとで手元で行う
+            tpath = data / "odds2" / str(day.year) / day.isoformat() / f"{rid}_m3.html.gz"
+            if not tpath.exists() and refused < BLOCK_AFTER:
+                sleep(max(0.0, INTERVAL - (time.time() - last)))
+                tstatus, thtml, _ = odds.fetch_html(f"{ODDS2TF}?rno={int(rid[10:12])}&jcd={rid[8:10]}&hd={rid[:8]}")
+                last = time.time()
+                refused = refused + 1 if tstatus in BLOCK_CODES else 0
+                if thtml:
+                    import gzip
+                    _save_and_push(data, tpath, gzip.compress(thtml, mtime=0))
+                    stats["odds2"] = stats.get("odds2", 0) + 1
+                else:
+                    stats["odds2_failed"] = stats.get("odds2_failed", 0) + 1
         print(f"ODDS {len(done)}/{len(jobs)} {label} status={rec['capture_status']} n={rec['n_odds']} "
               f"before={rec['minutes_before']}min", flush=True)
         if refused >= BLOCK_AFTER:
