@@ -42,7 +42,8 @@ def _sha(b: bytes) -> str:
 
 
 # ---------------------------------------------------------------- 学習（週1回）
-def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1, 2), pre: bool = False) -> list[dict]:
+def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1, 2), pre: bool = False,
+          stages: bool = True) -> list[dict]:
     """end までのデータで lag ごとにモデルを作る。検証は最後の 90 日。
     pre=True なら、lag 1 の朝のモデルを保存したあと、同じ特徴量に展示タイム（beforeinfo.EX）を足した
     直前のモデルを models/pre/ に作る（Project 23。メモリのため、朝のモデルを空けてから順に学習する）。"""
@@ -80,10 +81,23 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
                 "model_sha256": _sha(txt), "code_commit": _code_commit(), "parser_version": PARSER_VERSION,
                 "layout_version": LAYOUT_VERSION, "created_at": now_jst().isoformat(timespec="seconds"),
                 "n_train_races": int(tr["race_id"].nunique())}
+        del m
+        gc.collect()
+        if stages:
+            # 着順ごとのモデル（Project 28）：2着（1着を除いた中）・3着（1・2着を除いた中）を順に学習
+            meta["stages"] = {}
+            for k in (2, 3):
+                sm = model.StrengthModel().fit(model.stage_data(tr, k), model.stage_data(va, k), cols, fit_lam=False)
+                fn = f"model_s{k}.txt"
+                sm.booster.save_model(str(out / fn), num_iteration=sm.booster.best_iteration)
+                meta["stages"][str(k)] = {"file": fn, "temp": sm.temp, "best_iter": int(sm.booster.best_iteration),
+                                          "sha256": _sha((out / fn).read_bytes())}
+                del sm
+                gc.collect()
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         metas.append(meta)
         print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
-        del tr, va, m
+        del tr, va
         gc.collect()
         if pre and lag == 1:
             metas.append(_train_pre(data_dir, data["results"], f, cols, meta, t0, v0, end, data.get("race_conditions")))
@@ -136,10 +150,28 @@ class LoadedModel(model.StrengthModel):
         m = cls()
         m.booster = lgb.Booster(model_str=txt.decode("utf-8"))
         m.features, m.temp, m.lam, m.meta = meta["features"], meta["temp"], tuple(meta["lam"]), meta
+        m.stages = {}
+        for k, st in (meta.get("stages") or {}).items():   # 着順ごとのモデル（Project 28）
+            t2 = (d / st["file"]).read_bytes()
+            if _sha(t2) != st["sha256"]:
+                raise RuntimeError(f"{d}/{st['file']} の SHA-256 が meta と違う")
+            sm = cls()
+            sm.booster = lgb.Booster(model_str=t2.decode("utf-8"))
+            sm.features, sm.temp, sm.stages = m.features, st["temp"], {}
+            m.stages[int(k)] = sm
         return m
 
     def score(self, df):
         return self.temp * self.booster.predict(df[self.features])
+
+    def predict(self, df):
+        if not getattr(self, "stages", None):
+            return super().predict(df)
+        d = df.sort_values(["race_id", "lane"]).reset_index(drop=True)
+        d["score"] = self.score(d)
+        d["score2"] = self.stages[2].score(d)
+        d["score3"] = self.stages[3].score(d)
+        return model.race_probabilities_stage(d)
 
 
 # ---------------------------------------------------------------- 毎朝の予測

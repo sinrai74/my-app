@@ -56,7 +56,7 @@ class StrengthModel:
         self.lam = (1.0, 1.0)
         self.temp = 1.0
 
-    def fit(self, train: pd.DataFrame, valid: pd.DataFrame, features: list[str]):
+    def fit(self, train: pd.DataFrame, valid: pd.DataFrame, features: list[str], fit_lam: bool = True):
         import lightgbm as lgb
         tr, va = _valid_races(train), _valid_races(valid)
         self.features = features
@@ -77,7 +77,8 @@ class StrengthModel:
                                  callbacks=[lgb.early_stopping(100, verbose=False), lgb.record_evaluation(evals)])
         raw = self.booster.predict(va[features], num_iteration=self.booster.best_iteration)
         self.temp = fit_temperature(raw, gva, va["won"].to_numpy())
-        self.lam = fit_lambda(self.score(va), va)
+        if fit_lam:
+            self.lam = fit_lambda(self.score(va), va)
         return self
 
     def score(self, df: pd.DataFrame) -> np.ndarray:
@@ -183,3 +184,47 @@ def fit_temperature(raw: np.ndarray, group_idx: np.ndarray, y: np.ndarray) -> fl
         return -np.log(np.clip(p[y == 1], 1e-12, 1)).mean()
     r = minimize_scalar(nll, bounds=(0.3, 3.0), method="bounded")
     return float(r.x)
+
+
+# ---------------------------------------------------------------- 着順ごとのモデル（Project 28）
+def stage_data(df: pd.DataFrame, k: int) -> pd.DataFrame:
+    """k 着（2 か 3）を学習するための行：k−1 着までに入った艇を除き、k 着になった艇を won=1 にする。
+    1レースに k 着がちょうど1艇あるレースだけが学習に使われる（_valid_races）。"""
+    d = df[df["result_class"].notna() & (df["result_class"] != "absent")].copy()
+    fp = pd.to_numeric(d["finish_position"], errors="coerce")
+    d = d[~(fp < k)].copy()
+    d["won"] = (pd.to_numeric(d["finish_position"], errors="coerce") == k).astype(int)
+    return d
+
+
+def _trifecta_stage(m1: np.ndarray, m2: np.ndarray, m3: np.ndarray) -> np.ndarray:
+    """着順ごとの点数（各 (レース数, 6)、艇がいない所は −inf）→ 3連単120通りの確率。
+    P(a-b-c) = 1着の確率(a) × 2着の点数で a を除いた中の b × 3着の点数で a・b を除いた中の c。"""
+    a, b, c = PERMS[:, 0], PERMS[:, 1], PERMS[:, 2]
+    finite = np.isfinite(m1)
+
+    def w(m):
+        mx = np.max(np.where(finite, m, -np.inf), axis=1, keepdims=True)
+        mx = np.where(np.isfinite(mx), mx, 0.0)
+        return np.where(finite, np.exp(np.where(finite, m, 0.0) - mx), 0.0)
+    w1, w2, w3 = w(m1), w(m2), w(m3)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p = (w1[:, a] / w1.sum(1, keepdims=True)) * (w2[:, b] / (w2 @ _M2.T)) * (w3[:, c] / (w3 @ _M3.T))
+    return np.where(np.isfinite(p), p, 0.0)
+
+
+def race_probabilities_stage(d: pd.DataFrame) -> pd.DataFrame:
+    """d：score（1着）・score2・score3 の列を持つ。1着の確率と3連単120通り（着順ごとのモデル）。"""
+    m1, races, _ = _to_matrix(d, "score")
+    m2, _, _ = _to_matrix(d, "score2")
+    m3, _, _ = _to_matrix(d, "score3")
+    p1 = np.exp(m1 - m1.max(1, keepdims=True))
+    p1 = p1 / p1.sum(1, keepdims=True)
+    tri = _trifecta_stage(m1, m2, m3)
+    out = pd.DataFrame({"race_id": races})
+    for i in range(6):
+        out[f"p_win_{i + 1}"] = p1[:, i]
+    out["tri"] = list(tri)
+    out["tri_sum"] = tri.sum(1)
+    out["win_sum"] = p1.sum(1)
+    return out
