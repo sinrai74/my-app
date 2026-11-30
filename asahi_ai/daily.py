@@ -253,13 +253,22 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
         races, entries, issues = b_to_tables(parse_b.parse_b(archive.extract_single(body).data, d), d)
     if races.empty or any(i["level"] == "stop" for i in issues):
         return {"date": d.isoformat(), "status": "program_stop", "issues": issues[:5]}
-    k1 = _ensure_k(data_dir, d - dt.timedelta(days=1))
-    lag = 1 if k1 else 2
+    # 前日の結果を使うには K だけでなく B も要る（B が無い日の結果は「番組表なし」として過去の成績に入らない。
+    # 11/24・11/27・11/28 に夜の取り込みが遅れ、K だけ取って lag 1 にした結果、前日の成績が抜けたまま
+    # lag 1 のモデルで予測していた。Project 33）
+    prev = d - dt.timedelta(days=1)
+    b1 = _ensure_raw(data_dir, "B", prev)
+    k1 = _ensure_k(data_dir, prev)
+    data = dataset.load(data_dir / "raw", list(range(d.year - 2, d.year + 1)), cache, slim=True)
+    h_all = features.history(data)
+    last = h_all["date"].max() if len(h_all) else None
+    # 前日の成績が過去の成績に入っていることを確かめてから lag 1 にする（開催が無い日もあるので「前日以降の日がある」で判定）
+    has_prev = bool(b1 and k1 and last is not None and last >= pd.Timestamp(prev))
+    lag = 1 if has_prev else 2
     m = LoadedModel.load(data_dir / "models" / f"lag{lag}")
     # 過去の結果は、予測の時点で手元にあるものだけ（date ≤ d − lag）
-    data = dataset.load(data_dir / "raw", list(range(d.year - 2, d.year + 1)), cache, slim=True)
-    h = features.history(data)
-    h = h[h["date"] <= pd.Timestamp(d - dt.timedelta(days=lag))]
+    h = h_all[h_all["date"] <= pd.Timestamp(d - dt.timedelta(days=lag))]
+    del h_all
     today = {"races": races.assign(date=pd.to_datetime(races["date"])),
              "entries": entries.assign(date=pd.to_datetime(entries["date"]))}
     f = features.program_features(today)
@@ -289,6 +298,7 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
             "race_id": rid, "deadline_time": rinfo.at[rid, "deadline_time"], "race_closed_at": rinfo.at[rid, "race_closed_at"],
             "prediction_cutoff_at": cutoff.isoformat(timespec="seconds"),
             "started_at": started.isoformat(timespec="seconds"), "lag_used": lag,
+            "history_last_date": str(h["date"].max().date()) if len(h) else None,
             "model_sha256": m.meta["model_sha256"], "model_train": m.meta["train"], "code_commit": _code_commit(),
             "parser_version": PARSER_VERSION, "layout_version": LAYOUT_VERSION,
             "program_source": source, "program_sha256": _sha(body), "program_last_modified": lm,
