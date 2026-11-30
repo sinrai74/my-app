@@ -81,19 +81,10 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
                 "model_sha256": _sha(txt), "code_commit": _code_commit(), "parser_version": PARSER_VERSION,
                 "layout_version": LAYOUT_VERSION, "created_at": now_jst().isoformat(timespec="seconds"),
                 "n_train_races": int(tr["race_id"].nunique())}
+        if stages:
+            _fit_stages_and_calib(out, m, tr, va, cols, meta)
         del m
         gc.collect()
-        if stages:
-            # 着順ごとのモデル（Project 28）：2着（1着を除いた中）・3着（1・2着を除いた中）を順に学習
-            meta["stages"] = {}
-            for k in (2, 3):
-                sm = model.StrengthModel().fit(model.stage_data(tr, k), model.stage_data(va, k), cols, fit_lam=False)
-                fn = f"model_s{k}.txt"
-                sm.booster.save_model(str(out / fn), num_iteration=sm.booster.best_iteration)
-                meta["stages"][str(k)] = {"file": fn, "temp": sm.temp, "best_iter": int(sm.booster.best_iteration),
-                                          "sha256": _sha((out / fn).read_bytes())}
-                del sm
-                gc.collect()
         (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         metas.append(meta)
         print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
@@ -104,6 +95,31 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
         del f
         gc.collect()
     return metas
+
+
+def _fit_stages_and_calib(out: Path, m1, tr: pd.DataFrame, va: pd.DataFrame, cols: list[str], meta: dict):
+    """2着・3着のモデル（Project 28）を順に学習して保存し、検証の期間の3連単の確率から帯ごとの補正の表
+    （Project 29。期待値の判断だけに使う）を作って meta に入れる。m1：学習済みの1着のモデル。"""
+    import gc
+    v = va.sort_values(["race_id", "lane"]).reset_index(drop=True)
+    v = v[v["result_class"].notna() & (v["result_class"] != "absent")].reset_index(drop=True)
+    v["score"] = m1.score(v)
+    meta["stages"] = {}
+    for k in (2, 3):
+        sm = model.StrengthModel().fit(model.stage_data(tr, k), model.stage_data(va, k), cols, fit_lam=False)
+        fn = f"model_s{k}.txt"
+        sm.booster.save_model(str(out / fn), num_iteration=sm.booster.best_iteration)
+        meta["stages"][str(k)] = {"file": fn, "temp": sm.temp, "best_iter": int(sm.booster.best_iteration),
+                                  "sha256": _sha((out / fn).read_bytes())}
+        v[f"score{k}"] = sm.score(v)
+        del sm
+        gc.collect()
+    pr = model.race_probabilities_stage(v)
+    act = model.actual_trifecta(v).reindex(pr["race_id"]).to_numpy()
+    act = np.where(np.isnan(act), -1, act).astype(int)
+    meta["band_calibration"] = model.fit_band_calibration(np.stack(pr["tri"].to_numpy()), act)
+    del v, pr
+    gc.collect()
 
 
 def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: list[str], base_meta: dict,
@@ -120,6 +136,11 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: lis
         for k in beforeinfo.WAVE:
             f[k] = wv[k].reindex(f["race_id"]).to_numpy()
         pcols = pcols + beforeinfo.WAVE
+    # 進入コース（Project 29）：学習は K の実際の進入、本番は締切3分前のページの展示の進入（実際と約 94% 一致）
+    co = beforeinfo.course_from_results(results).set_index(["race_id", "lane"])
+    for k in beforeinfo.COURSE:
+        f[k] = co[k].reindex(key).to_numpy()
+    pcols = pcols + beforeinfo.COURSE
     tr, va = f[(f["date"] >= t0) & (f["date"] < v0)], f[f["date"] >= v0]
     m = model.StrengthModel().fit(tr, va, pcols)
     out = data_dir / "models" / "pre"
@@ -131,7 +152,8 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: lis
             "best_iter": int(m.booster.best_iteration), "model_sha256": _sha(txt), "code_commit": _code_commit(),
             "parser_version": PARSER_VERSION, "layout_version": LAYOUT_VERSION,
             "created_at": now_jst().isoformat(timespec="seconds"), "n_train_races": int(tr["race_id"].nunique()),
-            "ex_coverage": float(f["ex"].notna().mean())}
+            "ex_coverage": float(f["ex"].notna().mean()), "course_coverage": float(f["course"].notna().mean())}
+    _fit_stages_and_calib(out, m, tr, va, pcols, meta)   # 直前のモデルも着順ごと（Project 29）
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
     del tr, va, m

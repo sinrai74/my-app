@@ -6,6 +6,7 @@
 - R4 paper_18：本人の組み方（上の通り）
 - R5 paper_narrow：注目選手 − 2着以内指数の上位2艇 − 3着以内指数の上位3艇
 - R6 paper_18_ev：R4 の組のうち、新しいモデルの確率 × 締切3分前のオッズ ≥ 1.0 の組だけ（採点のときに決める）
+- R6c paper_18_ev_cal：R6 と同じ判定を、帯ごとの補正（Project 29）をかけた確率で行う（モデルに補正の表があるときだけ）
 
 朝刊の出力（my-app の ranking_cache.json）は読むだけ。今の朝刊には触らない。
 """
@@ -59,7 +60,17 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
     done = completed
     fetched = (rec.get("paper_fetched_at") or "")[:16].replace("T", " ")
     res = {name: {"races": 0, "tickets": 0, "hits": 0, "bet": 0, "pay": 0, "payouts": []}
-           for name in list(RULES) + ["paper_18_ev"]}
+           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal"]}
+    _calib: dict = {}
+
+    def calib_for(p):
+        """その朝の予測に使ったモデルの帯ごとの補正の表（モデルの SHA が合うときだけ）。"""
+        key = (p.get("lag_used"), p.get("model_sha256"))
+        if key not in _calib:
+            mp = data_dir / "models" / f"lag{key[0]}" / "meta.json"
+            meta = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+            _calib[key] = meta.get("band_calibration") if meta.get("model_sha256") == key[1] else None
+        return _calib[key]
     skipped_late = 0
     for rid, r in rec.get("races", {}).items():
         if rid not in pays or rid not in done:
@@ -78,6 +89,14 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
                     prob = dict(zip(PERMS, p["tri"]))
                     lists["paper_18_ev"] = [c for c in r["tickets"]["paper_18"]
                                             if o["odds"].get(c) and prob[c] * o["odds"][c] >= 1.0]
+            # 帯ごとの補正をかけた確率で同じ判定（Project 29、11/30 18時台に追加登録）
+            if p and "paper_18_ev" in lists and calib_for(p):
+                import numpy as np
+                from . import model
+                q = model.apply_band_calibration(np.array([p["tri"]]), calib_for(p))[0]
+                probc = dict(zip(PERMS, q))
+                lists["paper_18_ev_cal"] = [c for c in r["tickets"]["paper_18"]
+                                            if o["odds"].get(c) and probc[c] * o["odds"][c] >= 1.0]
         for name, tk in lists.items():
             s = res[name]
             s["races"] += 1

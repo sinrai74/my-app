@@ -45,7 +45,7 @@ class _Day:
         if self.morning_sha != self.model.meta.get("base_model_sha256"):
             raise PreUnavailable("base_model_mismatch")
         self.f = pd.read_csv(io.BytesIO(gzip.decompress(fcsv.read_bytes())), dtype={"race_id": str, "racer_no": str})
-        base = [c for c in self.model.features if c not in beforeinfo.EX + beforeinfo.WAVE]
+        base = [c for c in self.model.features if c not in beforeinfo.EX + beforeinfo.WAVE + beforeinfo.COURSE]
         miss = [c for c in base if c not in self.f.columns]
         if miss:
             raise PreUnavailable("feature_mismatch")
@@ -94,6 +94,11 @@ def predict(data: Path, day: dt.date, race_id: str, html: bytes, now=lambda: dt.
             if k in d.model.features:
                 rows[k] = wv[k]
         rec["weather"] = {**wv, "title": p["weather"].get("title")}
+        co = beforeinfo.course_features(p["start"])
+        for k in beforeinfo.COURSE:
+            if k in d.model.features:
+                rows[k] = [co.get(int(ln), {}).get(k) for ln in rows["lane"]]
+        rec["course"] = {str(k): v["course"] for k, v in co.items()}
         rows[d.model.features] = rows[d.model.features].astype("float32")
         pr = d.model.predict(rows).iloc[0]
         p1 = [float(pr[f"p_win_{i}"]) for i in range(1, 7)]

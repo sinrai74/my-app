@@ -228,3 +228,46 @@ def race_probabilities_stage(d: pd.DataFrame) -> pd.DataFrame:
     out["tri_sum"] = tri.sum(1)
     out["win_sum"] = p1.sum(1)
     return out
+
+
+# ---------------------------------------------------------------- 帯ごとの補正（Project 29。期待値の判断だけに使う）
+def _pav(y: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """重み付きの単調増加の当てはめ（pool adjacent violators）。"""
+    vals, wts, cnt = [], [], []
+    for yi, wi in zip(y, w):
+        vals.append(yi); wts.append(wi); cnt.append(1)
+        while len(vals) > 1 and vals[-2] > vals[-1]:
+            v = (vals[-2] * wts[-2] + vals[-1] * wts[-1]) / (wts[-2] + wts[-1])
+            wt, c = wts[-2] + wts[-1], cnt[-2] + cnt[-1]
+            vals[-2:], wts[-2:], cnt[-2:] = [v], [wt], [c]
+    return np.repeat(vals, cnt)
+
+
+def fit_band_calibration(T: np.ndarray, act: np.ndarray, n_bins: int = 40) -> list[list[float]]:
+    """T：(レース数, 120) の確率、act：実際の組の番号（−1 は除く）。→ [[予測, 実際], ...]（単調増加）。"""
+    ok = act >= 0
+    p = T[ok].ravel()
+    y = np.zeros_like(T[ok])
+    y[np.arange(ok.sum()), act[ok]] = 1
+    y = y.ravel()
+    keep = p > 0
+    p, y = p[keep], y[keep]
+    edges = np.unique(np.quantile(p, np.linspace(0, 1, n_bins + 1)))
+    b = np.clip(np.digitize(p, edges[1:-1]), 0, len(edges) - 2)
+    xs, ys, ws = [], [], []
+    for k in range(len(edges) - 1):
+        m = b == k
+        if m.any():
+            xs.append(float(p[m].mean())); ys.append(float(y[m].mean())); ws.append(float(m.sum()))
+    ys = _pav(np.array(ys), np.array(ws))
+    return [[x, max(float(v), 1e-7)] for x, v in zip(xs, ys)]
+
+
+def apply_band_calibration(T: np.ndarray, table: list[list[float]]) -> np.ndarray:
+    """帯ごとの補正をかけて、レースごとに足して1に直す。table が空なら元のまま。"""
+    if not table:
+        return T
+    x = np.array([t[0] for t in table]); y = np.array([t[1] for t in table])
+    Q = np.where(T > 0, np.interp(T, x, y), 0.0)
+    s = Q.sum(-1, keepdims=True)
+    return np.where(s > 0, Q / np.where(s > 0, s, 1), T)

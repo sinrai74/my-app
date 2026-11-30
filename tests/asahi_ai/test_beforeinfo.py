@@ -87,3 +87,24 @@ class TestExFeatures(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCourse(unittest.TestCase):
+    def test_course_features(self):
+        start = [{"course": 1, "lane": 2}, {"course": 2, "lane": 1}] + [{"course": c, "lane": c} for c in range(3, 7)]
+        f = beforeinfo.course_features(start)
+        self.assertEqual(f[2], {"course": 1.0, "course_shift": -1.0, "n_moved": 2.0})   # 2号艇が前付けでイン
+        self.assertEqual(f[3]["course_shift"], 0.0)
+
+    def test_duplicate_course_is_ignored(self):
+        start = [{"course": 1, "lane": 1}, {"course": 1, "lane": 2}]
+        self.assertIsNone(beforeinfo.course_features(start)[1]["course"])
+
+    def test_course_from_results_matches(self):
+        import pandas as pd
+        r = pd.DataFrame({"race_id": ["r"] * 6, "lane": range(1, 7), "course": [2, 1, 3, 4, 5, 6]})
+        c = beforeinfo.course_from_results(r).set_index("lane")
+        live = beforeinfo.course_features([{"course": int(cc), "lane": ln} for ln, cc in zip(range(1, 7), [2, 1, 3, 4, 5, 6])])
+        for ln in range(1, 7):
+            for k in beforeinfo.COURSE:
+                self.assertEqual(float(c.loc[ln, k]), live[ln][k])   # 学習と本番で同じ定義

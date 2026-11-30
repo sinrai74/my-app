@@ -89,3 +89,25 @@ class TestLoadedStages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBandCalibration(unittest.TestCase):
+    def test_pav_monotone(self):
+        y = model._pav(np.array([0.1, 0.3, 0.2, 0.4]), np.array([1.0, 1.0, 1.0, 1.0]))
+        self.assertTrue(np.all(np.diff(y) >= 0))
+        np.testing.assert_allclose(y, [0.1, 0.25, 0.25, 0.4])
+
+    def test_fit_and_apply_fixes_flat_probs(self):
+        """真の確率より「平らな」予測を、帯ごとの補正で真に近づける。"""
+        rng = np.random.default_rng(3)
+        n = 20000
+        true = rng.dirichlet(np.full(120, 0.3), size=n)
+        flat = true ** 0.8
+        flat /= flat.sum(1, keepdims=True)
+        act = np.array([rng.choice(120, p=t) for t in true])
+        table = model.fit_band_calibration(flat[:15000], act[:15000])
+        cal = model.apply_band_calibration(flat[15000:], table)
+        np.testing.assert_allclose(cal.sum(1), 1.0, atol=1e-9)
+        ll = lambda T: -np.log(T[np.arange(len(T)), act[15000:]]).mean()
+        self.assertLess(ll(cal), ll(flat[15000:]))
+        self.assertTrue(np.array_equal(model.apply_band_calibration(flat, []), flat))   # 表が無ければ元のまま

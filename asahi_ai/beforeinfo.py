@@ -103,6 +103,8 @@ EX = ["ex", "ex_rank", "ex_diff", "ex_gap_best"]
 # 波高・風速（Project 24）：波が高いとモデルは1号艇を高く見すぎる（6〜9cm で約 −4〜−6pt）。特徴量に入れると ±1pt ほどに縮む。
 # 学習は K（レースの時点）の値、本番は締切3分前のページの値（ずれがあるので、たまったら照合する）。
 WAVE = ["w_wave", "w_speed"]
+# 進入コース（Project 29）：course（進入コース）・course_shift（進入 − 艇番。前付けはマイナス）・n_moved（艇番と違うコースの艇の数）
+COURSE = ["course", "course_shift", "n_moved"]
 
 
 def ex_features(boats: dict) -> dict[int, dict]:
@@ -147,3 +149,27 @@ def wave_from_conditions(conds):
 def wave_features(weather: dict) -> dict:
     """本番用：直前情報のページの気象から WAVE を作る。"""
     return {"w_wave": weather.get("wave_cm"), "w_speed": weather.get("wind_speed_m")}
+
+
+def course_from_results(results):
+    """学習用：K の実際の進入コースから COURSE を作る。"""
+    import pandas as pd
+    r = results[["race_id", "lane", "course"]].copy()
+    r["course"] = pd.to_numeric(r["course"], errors="coerce").astype("float32")
+    r["course_shift"] = (r["course"] - r["lane"].astype(int)).astype("float32")
+    r["n_moved"] = r.groupby("race_id")["course_shift"].transform(lambda s: float((s.fillna(0) != 0).sum())).astype("float32")
+    return r[["race_id", "lane"] + COURSE]
+
+
+def course_features(start: list[dict]) -> dict[int, dict]:
+    """本番用：スタート展示（parse の start）から COURSE を作る。読めない艇は None。"""
+    lanes = {s["lane"]: s["course"] for s in start if s.get("lane") and s.get("course")}
+    if len(set(lanes.values())) != len(lanes):   # 同じコースに2艇（読み違い）なら使わない
+        lanes = {}
+    moved = float(sum(1 for ln, c in lanes.items() if c != ln)) if lanes else None
+    out = {}
+    for ln in range(1, 7):
+        c = lanes.get(ln)
+        out[ln] = {"course": float(c) if c else None, "course_shift": float(c - ln) if c else None,
+                   "n_moved": moved if c else None}
+    return out
