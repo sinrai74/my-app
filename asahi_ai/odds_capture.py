@@ -138,7 +138,7 @@ def _pre_predict(data: Path, day: dt.date, rid: str, bhtml: bytes, now, stats: d
 
 
 def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=lambda: dt.datetime.now(JST),
-        news=None, pre_enabled: bool = False) -> dict:
+        news=None, pre_enabled: bool = False, paper=None) -> dict:
     t_start = now()
     pred = data / "predictions" / str(day.year) / f"{day.isoformat()}.jsonl"
     if not pred.exists():
@@ -146,7 +146,9 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
     blocked_mark = data / "odds" / str(day.year) / day.isoformat() / "_blocked.json"
     if blocked_mark.exists():   # 今日はすでに拒否されて止めた（続きの実行も取りにいかない）
         return {"status": "blocked_today", "remaining": 0}
-    news = news or (lambda: news_races(day))
+    if news is None:   # 本番：AI新聞の紙面と、買い目の元（ranking_cache.json）をネットから読む
+        news = lambda: news_races(day)   # noqa: E731
+        paper = paper or (lambda: _fetch_json("ranking_cache.json"))
     closed_of = {}
     for l in pred.read_text(encoding="utf-8").splitlines():
         if l.strip():
@@ -175,8 +177,29 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
     def out_of(j):
         return data / "odds" / str(day.year) / day.isoformat() / f"{j[2]['race_id']}_{j[1]}.json"
 
+    tickets_path = data / "tickets" / str(day.year) / f"{day.isoformat()}.json"
+
+    def record_tickets():
+        """朝刊の注目選手と指数から買い目を作って記録する（Project 27。1日1回、最初に読めた版）。"""
+        if tickets_path.exists() or paper is None:
+            return 0
+        try:
+            from . import tickets
+            ds = day.strftime("%Y%m%d")
+            races = tickets.from_paper(paper(), ds)
+            if not races:
+                return 0
+            for rid, r in races.items():
+                r["race_closed_at"] = closed_of.get(rid)
+            _save_and_push(data, tickets_path, {"date": day.isoformat(), "source": "my-app ranking_cache.json",
+                                                "paper_fetched_at": now().isoformat(timespec="seconds"),
+                                                "rules": {k: list(v) for k, v in tickets.RULES.items()}, "races": races})
+            return len(races)
+        except Exception:  # noqa: BLE001  買い目の記録の失敗でオッズの記録を止めない
+            return 0
+
     stats = {"targets": 0, "news_added": merge_news(), "planned": 0, "captured": 0, "parsed_120": 0, "failed": 0,
-             "skipped_past": 0, "remaining": 0}
+             "skipped_past": 0, "remaining": 0, "ticket_races": record_tickets()}
     last_refresh = now()
     refused = 0
     done: set = set()
@@ -185,6 +208,7 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
     while True:
         if now() - last_refresh >= dt.timedelta(minutes=REFRESH_MIN):
             stats["news_added"] += merge_news()
+            stats["ticket_races"] += record_tickets()
             last_refresh = now()
         pending = sorted((j for k, j in jobs.items() if k not in done and not out_of(j).exists()), key=lambda x: x[0])
         if not pending:

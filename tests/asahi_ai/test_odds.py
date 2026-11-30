@@ -234,6 +234,36 @@ class TestCapture(unittest.TestCase):
             self.assertEqual(st2["status"], "blocked_today")
             self.assertEqual(len(calls), odds_capture.BLOCK_AFTER)   # 2回目は1件も取りにいかない
 
+    @unittest.skipUnless(HAS_BS4, "bs4 が無い")
+    def test_records_tickets_from_paper_once(self):
+        """朝刊の ranking_cache から買い目を1回だけ記録する（Project 27）。読めない版・日付違いでは記録しない。"""
+        from tests.asahi_ai.test_tickets import rc
+        with tempfile.TemporaryDirectory() as tmp:
+            self._pred(tmp, n=6)
+            clock = {"t": dt.datetime(2026, 11, 24, 8, 0, tzinfo=odds_capture.JST)}
+            calls = {"n": 0}
+            def paper():
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    return rc("20261123")            # 最初は前日の版 → 記録しない
+                x = rc("20261124")
+                x["all_danger"][0]["venue_num"] = 1  # 202611240101（予測にあるレース）
+                x["all_danger"][0]["race"] = 1
+                return x
+            def sleep(s):
+                clock["t"] += dt.timedelta(seconds=s)
+            saved = {}
+            with mock.patch.object(odds, "fetch_html", return_value=(200, page().encode(), None)), \
+                    mock.patch.object(odds_capture, "_save_and_push",
+                                      side_effect=lambda d, p, r: (saved.__setitem__(p.name, r), p.parent.mkdir(parents=True, exist_ok=True), p.write_text("x"))):
+                st = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 600, sleep=sleep, now=lambda: clock["t"],
+                                      news=lambda: {}, paper=paper)
+            rec = saved["2026-11-24.json"]
+            self.assertEqual(list(rec["races"]), ["202611240101"])
+            self.assertEqual(len(rec["races"]["202611240101"]["tickets"]["paper_18"]), 18)
+            self.assertEqual(rec["races"]["202611240101"]["race_closed_at"], "2026-11-24 10:00:00")
+            self.assertEqual(st["ticket_races"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -296,6 +296,32 @@ def score_day(data_dir: Path, d: dt.date) -> dict | None:
     return rec
 
 
+def score_tickets_day(data_dir: Path, d: dt.date) -> dict | None:
+    """朝刊のレースの買い目の答え合わせ（Project 27）。記録が無い日・済んだ日・B/K が無い日は何もしない。"""
+    from . import build, tickets
+    tp = data_dir / "tickets" / str(d.year) / f"{d.isoformat()}.json"
+    out = data_dir / "scores_tickets" / str(d.year) / f"{d.isoformat()}.json"
+    bpath = data_dir / "raw" / "B" / str(d.year) / f"b{d:%y%m%d}.lzh"
+    kpath = data_dir / "raw" / "K" / str(d.year) / f"k{d:%y%m%d}.lzh"
+    if not tp.exists() or out.exists() or not (bpath.exists() and kpath.exists()):
+        return None
+    b = parse_b.parse_b(archive.extract_single(bpath.read_bytes()).data, d)
+    k = parse_k.parse_k(archive.extract_single(kpath.read_bytes()).data, d)
+    t = build.build_day(d, b, k)
+    completed = {r["race_id"] for r in t.races if r["race_status"] == "completed" and not r["quarantined"]}
+    pred_p = data_dir / "predictions" / str(d.year) / f"{d.isoformat()}.jsonl"
+    preds = None
+    if pred_p.exists():
+        preds = {}
+        for l in pred_p.read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                p = json.loads(l)
+                cl = p.get("race_closed_at")
+                if not (cl and p["prediction_cutoff_at"][:19].replace("T", " ") >= cl):   # 締切より後の予測は使わない
+                    preds[p["race_id"]] = p
+    return tickets.score(data_dir, d, list(t.payouts), completed, preds)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="asahi_ai.daily")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -330,6 +356,13 @@ def main(argv=None) -> int:
             if a.fetch_missing and day < today and not (data / "scores" / str(day.year) / f"{p.stem}.json").exists():
                 for kind in ("B", "K"):
                     _ensure_raw(data, kind, day, purpose="score")
+            try:
+                rt = score_tickets_day(data, day)
+                if rt:
+                    print("SCORE_TICKETS " + json.dumps({"date": rt["date"], **{k: {"races": v["races"], "roi": v["roi"]}
+                                                                              for k, v in rt["rules"].items()}}), flush=True)
+            except Exception as e:  # noqa: BLE001  買い目の採点の失敗で予測の採点を止めない
+                print(f"SCORE_TICKETS_ERROR {day} {type(e).__name__}", flush=True)
             r = score_day(data, day)
             if r:
                 print("SCORE " + json.dumps({k: v for k, v in r.items() if k != "program_vs_b"} |
