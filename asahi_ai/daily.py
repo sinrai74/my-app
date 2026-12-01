@@ -266,7 +266,8 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     prev = d - dt.timedelta(days=1)
     b1 = _ensure_raw(data_dir, "B", prev)
     k1 = _ensure_k(data_dir, prev)
-    data = dataset.load(data_dir / "raw", list(range(d.year - 2, d.year + 1)), cache, slim=True)
+    # 学習（--years 3）と同じ年から読む：選手のレーティング（Project 35）の始まりを学習とそろえるため
+    data = dataset.load(data_dir / "raw", list(range(d.year - 3, d.year + 1)), cache, slim=True)
     h_all = features.history(data)
     last = h_all["date"].max() if len(h_all) else None
     # 前日の成績が過去の成績に入っていることを確かめてから lag 1 にする（開催が無い日もあるので「前日以降の日がある」で判定）
@@ -279,7 +280,8 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     today = {"races": races.assign(date=pd.to_datetime(races["date"])),
              "entries": entries.assign(date=pd.to_datetime(entries["date"]))}
     f = features.program_features(today)
-    f = pd.concat([f, features.window_features(f, h, lag)], axis=1).reset_index(drop=True)
+    f = pd.concat([f, features.window_features(f, h, lag), features.rating_features(f, h, lag)],
+                  axis=1).reset_index(drop=True)
     f = features._finish(f, pd.DataFrame(columns=["race_id", "lane", "finish_position", "result_class"]))
     missing = [c for c in m.features if c not in f.columns]
     if missing:

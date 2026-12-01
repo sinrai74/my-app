@@ -210,16 +210,106 @@ def _finish(f: pd.DataFrame, results: pd.DataFrame) -> pd.DataFrame:
     return f
 
 
+# ---------------------------------------------------------------- 選手のレーティング（Project 35）
+# 枠（場×艇番の1着の割合）と相手を考えた期待と、実際の着順の差で、選手の点数を毎日上げ下げする（Plackett–Luce の勾配）。
+# elo_w：1着だけで更新、elo_3：1〜3着の順で更新。予測の日 D の点数は、date ≤ D − lag の結果だけで作る。
+# 始まりは h の最初の日（学習も毎朝も同じ年から読む）。枠の基本の強さは h の最初の1年の1着の割合。
+RATING_K = 0.02
+RATING = ["elo_w", "elo_3", "elo_n", "elo_w_rank", "elo_w_diff", "elo_3_rank", "elo_3_diff"]
+
+
+def rating_features(target: pd.DataFrame, h: pd.DataFrame, lag: int, k: float = RATING_K) -> pd.DataFrame:
+    """target：1艇1行（race_id・date・racer_no）。返り値は target と同じ並び・index の RATING の列。"""
+    out = pd.DataFrame(index=target.index, columns=RATING, dtype="float32")
+    if len(target) == 0:
+        return out
+    hh = h[["race_id", "date", "racer_no", "venue", "lane", "win", "top2", "top3"]].copy()
+    hh["racer_no"] = hh["racer_no"].astype(str)
+    hh["lane"] = hh["lane"].astype(int)
+    tr = target[["race_id", "date", "racer_no"]].copy()
+    tr["racer_no"] = tr["racer_no"].astype(str)
+    tr["date"] = pd.to_datetime(tr["date"])
+    codes, uniq = pd.factorize(pd.concat([hh["racer_no"], tr["racer_no"]], ignore_index=True))
+    hh["ri"], tr["ri"] = codes[:len(hh)], codes[len(hh):]
+    nR = len(uniq)
+    th_w, th_3, cnt = np.zeros(nR), np.zeros(nR), np.zeros(nR)
+    # 枠の基本の強さ
+    if len(hh):
+        first = pd.Timestamp(hh["date"].min())
+        y1 = hh[hh["date"] < first + pd.Timedelta(days=365)]
+        wr = y1.groupby(["venue", "lane"])["win"].mean().clip(lower=1e-3)
+        beta = np.log(wr).rename("beta").reset_index()
+        hh = hh.merge(beta, on=["venue", "lane"], how="left")
+        hh["beta"] = hh["beta"].fillna(np.log(1 / 6))
+        hh["pos"] = np.where(hh["win"] == 1, 1, np.where(hh["top2"] == 1, 2, np.where(hh["top3"] == 1, 3, 9)))
+        hh = hh.sort_values(["date", "race_id", "lane"]).reset_index(drop=True)
+    days = np.sort(hh["date"].unique()) if len(hh) else np.array([], dtype="datetime64[ns]")
+    day_rows = {d: g for d, g in hh.groupby("date", sort=True)} if len(hh) else {}
+
+    def update(g):
+        rk = pd.factorize(g["race_id"])[0]
+        R = rk.max() + 1
+        ri = np.full((R, 6), -1)
+        be = np.full((R, 6), -np.inf)
+        po = np.full((R, 6), 9)
+        ln = g["lane"].to_numpy() - 1
+        ri[rk, ln] = g["ri"].to_numpy()
+        be[rk, ln] = g["beta"].to_numpy()
+        po[rk, ln] = g["pos"].to_numpy()
+        present = ri >= 0
+        gw, g3 = np.zeros(nR), np.zeros(nR)
+        for th, acc, stages in ((th_w, gw, 1), (th_3, g3, 3)):
+            u = np.where(present, be + th[np.where(present, ri, 0)], -np.inf)
+            rem = present.copy()
+            for s in range(1, stages + 1):
+                is_s = (po == s) & rem
+                ok = (is_s.sum(1) == 1) & (rem.sum(1) >= 2)
+                if s > 1:
+                    ok &= prev_ok
+                uu = np.where(rem, u, -np.inf)
+                mx = uu.max(1, keepdims=True)
+                e = np.where(rem, np.exp(uu - np.where(np.isfinite(mx), mx, 0)), 0.0)
+                p = e / np.where(e.sum(1, keepdims=True) > 0, e.sum(1, keepdims=True), 1)
+                grad = (is_s.astype(float) - p) * ok[:, None]
+                m = present & ok[:, None]
+                np.add.at(acc, ri[m], grad[m])
+                rem = rem & ~is_s
+                prev_ok = ok
+        th_w[:] += k * gw
+        th_3[:] += k * g3
+        np.add.at(cnt, g["ri"].to_numpy(), 1)
+
+    vals = np.zeros((len(tr), 3), dtype="float64")
+    pos = 0
+    tr_sorted = tr.reset_index().sort_values("date")
+    for d, g in tr_sorted.groupby("date", sort=True):
+        cut = pd.Timestamp(d) - pd.Timedelta(days=lag)
+        while pos < len(days) and days[pos] <= cut:
+            update(day_rows[days[pos]])
+            pos += 1
+        idx = tr.index.get_indexer(g["index"])
+        r = g["ri"].to_numpy()
+        vals[idx, 0], vals[idx, 1], vals[idx, 2] = th_w[r], th_3[r], cnt[r]
+    out["elo_w"], out["elo_3"], out["elo_n"] = vals[:, 0], vals[:, 1], vals[:, 2]
+    rid = target["race_id"].to_numpy()
+    for c in ("elo_w", "elo_3"):
+        g = out[c].astype("float64").groupby(rid)
+        out[f"{c}_rank"] = g.rank(ascending=False, method="average").to_numpy()
+        out[f"{c}_diff"] = (out[c].astype("float64") - g.transform("mean")).to_numpy()
+    return out.astype("float32")
+
+
 def build_years(data: dict, lag: int, h: pd.DataFrame | None = None):
     """年ごとに特徴量を作って順に返す（メモリを抑えるため）。各年の結果は build() の該当部分と同じ。"""
     import gc
     if h is None:
         h = history(data)
     prog = program_features(data)
+    rating = rating_features(prog, h, lag)
     years = prog["date"].dt.year
     for y in sorted(years.unique()):
         f = prog.loc[years == y]
-        f = pd.concat([f, window_features(f, h, lag)], axis=1)
+        f = pd.concat([f, window_features(f, h, lag), rating.loc[f.index]], axis=1)
         race_ids = set(f["race_id"])
         res = data["results"][data["results"]["race_id"].isin(race_ids)]
         yield int(y), _finish(f.reset_index(drop=True), res)
