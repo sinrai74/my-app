@@ -243,8 +243,8 @@ def rating_features(target: pd.DataFrame, h: pd.DataFrame, lag: int, k: float = 
         hh["beta"] = hh["beta"].fillna(np.log(1 / 6))
         hh["pos"] = np.where(hh["win"] == 1, 1, np.where(hh["top2"] == 1, 2, np.where(hh["top3"] == 1, 3, 9)))
         hh = hh.sort_values(["date", "race_id", "lane"]).reset_index(drop=True)
-    days = np.sort(hh["date"].unique()) if len(hh) else np.array([], dtype="datetime64[ns]")
-    day_rows = {d: g for d, g in hh.groupby("date", sort=True)} if len(hh) else {}
+    # 日付の型（Timestamp と numpy の datetime64）が環境で変わっても引けるように、日ごとの組を並びで持つ
+    day_groups = [(pd.Timestamp(d), g) for d, g in hh.groupby("date", sort=True)] if len(hh) else []
 
     def update(g):
         rk = pd.factorize(g["race_id"])[0]
@@ -284,8 +284,8 @@ def rating_features(target: pd.DataFrame, h: pd.DataFrame, lag: int, k: float = 
     tr_sorted = tr.reset_index().sort_values("date")
     for d, g in tr_sorted.groupby("date", sort=True):
         cut = pd.Timestamp(d) - pd.Timedelta(days=lag)
-        while pos < len(days) and days[pos] <= cut:
-            update(day_rows[days[pos]])
+        while pos < len(day_groups) and day_groups[pos][0] <= cut:
+            update(day_groups[pos][1])
             pos += 1
         idx = tr.index.get_indexer(g["index"])
         r = g["ri"].to_numpy()
