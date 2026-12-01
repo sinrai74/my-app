@@ -360,6 +360,59 @@ def score_day(data_dir: Path, d: dt.date) -> dict | None:
     return rec
 
 
+def score_pre_day(data_dir: Path, d: dt.date) -> dict | None:
+    """直前の予測と朝の予測を、同じレースで比べる（Project 23・29）。直前の予測が ok で、締切前に作られ、
+    成立したレースだけ。結果は scores_pre/<年>/<日>.json。"""
+    pdir = data_dir / "predictions_pre" / str(d.year) / d.isoformat()
+    pred_p = data_dir / "predictions" / str(d.year) / f"{d.isoformat()}.jsonl"
+    out = data_dir / "scores_pre" / str(d.year) / f"{d.isoformat()}.json"
+    bpath = data_dir / "raw" / "B" / str(d.year) / f"b{d:%y%m%d}.lzh"
+    kpath = data_dir / "raw" / "K" / str(d.year) / f"k{d:%y%m%d}.lzh"
+    if not pdir.exists() or not pred_p.exists() or out.exists() or not (bpath.exists() and kpath.exists()):
+        return None
+    from . import build, evaluate
+    b = parse_b.parse_b(archive.extract_single(bpath.read_bytes()).data, d)
+    k = parse_k.parse_k(archive.extract_single(kpath.read_bytes()).data, d)
+    t = build.build_day(d, b, k)
+    races = pd.DataFrame(t.races)
+    ok_status = set(races.loc[(races["race_status"] == "completed") & (~races["quarantined"]), "race_id"])
+    morning_p = {}
+    for l in pred_p.read_text(encoding="utf-8").splitlines():
+        if l.strip():
+            p = json.loads(l)
+            closed = p.get("race_closed_at")
+            if not (closed and p["prediction_cutoff_at"][:19].replace("T", " ") >= closed):
+                morning_p[p["race_id"]] = p
+    status: dict[str, int] = {}
+    pre_rows = []
+    for f in sorted(pdir.glob("*.json")):
+        r = json.loads(f.read_text(encoding="utf-8"))
+        status[r.get("status")] = status.get(r.get("status"), 0) + 1
+        closed = (morning_p.get(r["race_id"]) or {}).get("race_closed_at")
+        late = bool(closed and r["predicted_at"][:19].replace("T", " ") >= closed)
+        if r.get("status") == "ok" and not late and r["race_id"] in ok_status and r["race_id"] in morning_p:
+            pre_rows.append(r)
+    rid = [r["race_id"] for r in pre_rows]
+
+    def frame(src):
+        return pd.DataFrame({"race_id": rid, **{f"p_win_{i}": [src[x]["p_win"][i - 1] for x in rid] for i in range(1, 7)},
+                             "tri": [np.array(src[x]["tri"]) for x in rid]})
+    res = pd.DataFrame(t.results)
+    res["won"] = (res["finish_position"] == 1).astype(int)
+    te = res[res["race_id"].isin(set(rid))]
+    pays = pd.DataFrame(t.payouts)
+    rec = {"date": d.isoformat(), "pre_status": status, "compared_races": len(rid),
+           "scored_at": now_jst().isoformat(timespec="seconds")}
+    if rid:
+        for name, src in (("morning", morning_p), ("pre", {r["race_id"]: r for r in pre_rows})):
+            met = evaluate._metrics(frame(src), te, pays)
+            met.pop("calibration", None)
+            rec[name] = met
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(rec, ensure_ascii=False, default=str, indent=1), encoding="utf-8")
+    return rec
+
+
 def score_tickets_day(data_dir: Path, d: dt.date) -> dict | None:
     """朝刊のレースの買い目の答え合わせ（Project 27）。記録が無い日・済んだ日・B/K が無い日は何もしない。"""
     from . import build, tickets
@@ -420,6 +473,14 @@ def main(argv=None) -> int:
             if a.fetch_missing and day < today and not (data / "scores" / str(day.year) / f"{p.stem}.json").exists():
                 for kind in ("B", "K"):
                     _ensure_raw(data, kind, day, purpose="score")
+            try:
+                rp = score_pre_day(data, day)
+                if rp:
+                    print("SCORE_PRE " + json.dumps({"date": rp["date"], "races": rp["compared_races"],
+                                                     "morning": (rp.get("morning") or {}).get("win_logloss"),
+                                                     "pre": (rp.get("pre") or {}).get("win_logloss")}), flush=True)
+            except Exception as e:  # noqa: BLE001  直前の採点の失敗で予測の採点を止めない
+                print(f"SCORE_PRE_ERROR {day} {type(e).__name__}", flush=True)
             try:
                 rt = score_tickets_day(data, day)
                 if rt:
