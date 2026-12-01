@@ -34,7 +34,8 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: {python-version: "3.11.9"}
-      - run: python -m pip install --quiet beautifulsoup4==4.12.3
+      # 直前の予測（--pre）に pandas・lightgbm などが要る（Project 23・29）
+      - run: python -m pip install --quiet -r asahi_ai/requirements.txt
       - name: Clone data (private)
         env:
           TOKEN: ${{ secrets.ASAHI_DATA_TOKEN }}
@@ -55,7 +56,7 @@ jobs:
           set -euo pipefail
           D="${DATE_IN:-$(TZ=Asia/Tokyo date +%F)}"
           echo "date=$D" >> "$GITHUB_ENV"
-          python -B -u -m asahi_ai.odds_capture --data data --date "$D" --stop-after-min 330
+          python -B -u -m asahi_ai.odds_capture --data data --date "$D" --stop-after-min 330 --pre
       - name: Continue if needed
         env:
           GH_TOKEN: ${{ github.token }}

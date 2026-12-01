@@ -132,7 +132,8 @@ def _pre_predict(data: Path, day: dt.date, rid: str, bhtml: bytes, now, stats: d
     try:
         from . import pre
         rec = pre.predict(data, day, rid, bhtml, now=now)
-        _save_and_push(data, pre.path_for(data, day, rid), rec)
+        if rec.get("status") != "no_pre_model":   # 直前のモデルができるまで（12/7 の学習まで）は記録しない
+            _save_and_push(data, pre.path_for(data, day, rid), rec)
         key = "pre_ok" if rec.get("status") == "ok" else "pre_" + str(rec.get("status"))
     except Exception:  # noqa: BLE001
         key = "pre_error"
