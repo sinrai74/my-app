@@ -187,11 +187,37 @@ def fit_temperature(raw: np.ndarray, group_idx: np.ndarray, y: np.ndarray) -> fl
 
 
 # ---------------------------------------------------------------- 着順ごとのモデル（Project 28）
-def stage_data(df: pd.DataFrame, k: int) -> pd.DataFrame:
+# 上の着の艇番で条件を付ける特徴量（Project 34）。c_w1：1着の艇番、c_d1：自分の艇番 − 1着の艇番。
+# 3着の段は 2着の艇番（c_w2・c_d2）も使う。4号艇のまくりに5号艇が続く、などの形を学ぶため。
+COND = {2: ["c_w1", "c_d1"], 3: ["c_w1", "c_w2", "c_d1", "c_d2"]}
+
+
+def _add_cond(d: pd.DataFrame, k: int, w1, w2=None) -> pd.DataFrame:
+    lane = d["lane"].astype(float).to_numpy()
+    d["c_w1"] = np.asarray(w1, dtype="float32")
+    d["c_d1"] = (lane - d["c_w1"].to_numpy()).astype("float32")
+    if k == 3:
+        d["c_w2"] = np.asarray(w2, dtype="float32")
+        d["c_d2"] = (lane - d["c_w2"].to_numpy()).astype("float32")
+    return d
+
+
+def stage_data(df: pd.DataFrame, k: int, cond: bool = False) -> pd.DataFrame:
     """k 着（2 か 3）を学習するための行：k−1 着までに入った艇を除き、k 着になった艇を won=1 にする。
-    1レースに k 着がちょうど1艇あるレースだけが学習に使われる（_valid_races）。"""
+    1レースに k 着がちょうど1艇あるレースだけが学習に使われる（_valid_races）。
+    cond=True なら、実際の上の着の艇番を COND[k] の列として足す（上の着が1艇に決まらないレースは除く）。"""
     d = df[df["result_class"].notna() & (df["result_class"] != "absent")].copy()
     fp = pd.to_numeric(d["finish_position"], errors="coerce")
+    if cond:
+        def lane_of(pos):
+            x = d.loc[fp == pos, ["race_id", "lane"]]
+            x = x[~x["race_id"].duplicated(keep=False)]
+            return x.set_index("race_id")["lane"].astype(float)
+        w1 = lane_of(1).reindex(d["race_id"]).to_numpy()
+        w2 = lane_of(2).reindex(d["race_id"]).to_numpy() if k == 3 else None
+        d = _add_cond(d, k, w1, w2)
+        ok = ~np.isnan(w1) if k == 2 else ~(np.isnan(w1) | np.isnan(w2))
+        d, fp = d[ok], fp[ok]
     d = d[~(fp < k)].copy()
     d["won"] = (pd.to_numeric(d["finish_position"], errors="coerce") == k).astype(int)
     return d
@@ -221,6 +247,63 @@ def race_probabilities_stage(d: pd.DataFrame) -> pd.DataFrame:
     p1 = np.exp(m1 - m1.max(1, keepdims=True))
     p1 = p1 / p1.sum(1, keepdims=True)
     tri = _trifecta_stage(m1, m2, m3)
+    out = pd.DataFrame({"race_id": races})
+    for i in range(6):
+        out[f"p_win_{i + 1}"] = p1[:, i]
+    out["tri"] = list(tri)
+    out["tri_sum"] = tri.sum(1)
+    out["win_sum"] = p1.sum(1)
+    return out
+
+
+def _masked_softmax(m: np.ndarray) -> np.ndarray:
+    """最後の軸で softmax。−inf は確率 0。全部 −inf なら全部 0。"""
+    fin = np.isfinite(m)
+    mx = np.max(np.where(fin, m, -np.inf), axis=-1, keepdims=True)
+    mx = np.where(np.isfinite(mx), mx, 0.0)
+    e = np.where(fin, np.exp(np.where(fin, m, 0.0) - mx), 0.0)
+    s = e.sum(-1, keepdims=True)
+    return np.where(s > 0, e / np.where(s > 0, s, 1), 0.0)
+
+
+def cond_scores(d: pd.DataFrame, s2, s3) -> tuple[np.ndarray, np.ndarray, np.ndarray, list]:
+    """d：1艇1行（race_id・lane・score と特徴量）。s2・s3：COND の列を使う2着・3着のモデル（.score(df)）。
+    → m1 (R,6)、m2 (R,6,6)＝1着が a のときの各艇の2着の点数、m3 (R,6,6,6)＝1・2着が a・b のときの3着の点数。"""
+    d = d.sort_values(["race_id", "lane"]).reset_index(drop=True)
+    m1, races, ri = _to_matrix(d, "score")
+    R = len(races)
+    li = d["lane"].astype(int).to_numpy() - 1
+    present = np.isfinite(m1)
+    m2 = np.full((R, 6, 6), -np.inf)
+    m3 = np.full((R, 6, 6, 6), -np.inf)
+    for a in range(6):
+        sel = present[ri, a] & (li != a)
+        if sel.any():
+            x = _add_cond(d.loc[sel].copy(), 2, np.full(sel.sum(), a + 1.0))
+            m2[ri[sel], a, li[sel]] = s2.score(x)
+        for b in range(6):
+            if b == a:
+                continue
+            sel = present[ri, a] & present[ri, b] & (li != a) & (li != b)
+            if sel.any():
+                x = _add_cond(d.loc[sel].copy(), 3, np.full(sel.sum(), a + 1.0), np.full(sel.sum(), b + 1.0))
+                m3[ri[sel], a, b, li[sel]] = s3.score(x)
+    return m1, m2, m3, races
+
+
+def trifecta_cond(m1: np.ndarray, m2: np.ndarray, m3: np.ndarray) -> np.ndarray:
+    """P(a-b-c) = 1着の確率(a) × softmax(m2[a])(b) × softmax(m3[a,b])(c)。"""
+    p1 = _masked_softmax(m1)
+    q2 = _masked_softmax(m2)
+    q3 = _masked_softmax(m3)
+    a, b, c = PERMS[:, 0], PERMS[:, 1], PERMS[:, 2]
+    return p1[:, a] * q2[:, a, b] * q3[:, a, b, c]
+
+
+def race_probabilities_cond(d: pd.DataFrame, s2, s3) -> pd.DataFrame:
+    m1, m2, m3, races = cond_scores(d, s2, s3)
+    p1 = _masked_softmax(m1)
+    tri = trifecta_cond(m1, m2, m3)
     out = pd.DataFrame({"race_id": races})
     for i in range(6):
         out[f"p_win_{i + 1}"] = p1[:, i]

@@ -105,16 +105,20 @@ def _fit_stages_and_calib(out: Path, m1, tr: pd.DataFrame, va: pd.DataFrame, col
     v = v[v["result_class"].notna() & (v["result_class"] != "absent")].reset_index(drop=True)
     v["score"] = m1.score(v)
     meta["stages"] = {}
+    sms = {}
     for k in (2, 3):
-        sm = model.StrengthModel().fit(model.stage_data(tr, k), model.stage_data(va, k), cols, fit_lam=False)
+        # 上の着の艇番で条件を付ける（Project 34）
+        scols = cols + model.COND[k]
+        sm = model.StrengthModel().fit(model.stage_data(tr, k, cond=True), model.stage_data(va, k, cond=True),
+                                       scols, fit_lam=False)
         fn = f"model_s{k}.txt"
         sm.booster.save_model(str(out / fn), num_iteration=sm.booster.best_iteration)
         meta["stages"][str(k)] = {"file": fn, "temp": sm.temp, "best_iter": int(sm.booster.best_iteration),
-                                  "sha256": _sha((out / fn).read_bytes())}
-        v[f"score{k}"] = sm.score(v)
-        del sm
+                                  "sha256": _sha((out / fn).read_bytes()), "cond": True, "features": scols}
+        sms[k] = sm
         gc.collect()
-    pr = model.race_probabilities_stage(v)
+    pr = model.race_probabilities_cond(v, sms[2], sms[3])
+    del sms
     act = model.actual_trifecta(v).reindex(pr["race_id"]).to_numpy()
     act = np.where(np.isnan(act), -1, act).astype(int)
     meta["band_calibration"] = model.fit_band_calibration(np.stack(pr["tri"].to_numpy()), act)
@@ -179,7 +183,8 @@ class LoadedModel(model.StrengthModel):
                 raise RuntimeError(f"{d}/{st['file']} の SHA-256 が meta と違う")
             sm = cls()
             sm.booster = lgb.Booster(model_str=t2.decode("utf-8"))
-            sm.features, sm.temp, sm.stages = m.features, st["temp"], {}
+            sm.features, sm.temp, sm.stages = st.get("features", m.features), st["temp"], {}
+            sm.cond = bool(st.get("cond"))
             m.stages[int(k)] = sm
         return m
 
@@ -191,6 +196,8 @@ class LoadedModel(model.StrengthModel):
             return super().predict(df)
         d = df.sort_values(["race_id", "lane"]).reset_index(drop=True)
         d["score"] = self.score(d)
+        if getattr(self.stages[2], "cond", False):   # 上の着の艇番で条件を付けた2着・3着（Project 34）
+            return model.race_probabilities_cond(d, self.stages[2], self.stages[3])
         d["score2"] = self.stages[2].score(d)
         d["score3"] = self.stages[3].score(d)
         return model.race_probabilities_stage(d)
