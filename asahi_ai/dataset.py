@@ -65,8 +65,8 @@ def build_year(raw: Path, year: int) -> dict:
 
 # 学習・評価で使う列だけに絞る（7年分を 7GB のメモリに収めるため）
 SLIM = {
-    "races": ["race_id", "date", "venue", "race_no", "distance_m", "meet_day", "deadline_time", "race_status",
-              "quarantined"],
+    "races": ["race_id", "date", "venue", "race_no", "race_name", "distance_m", "meet_day", "deadline_time",
+              "race_status", "quarantined"],
     "entries": ["race_id", "date", "lane", "racer_no", "age", "weight", "class", "nat_win", "nat_2r", "loc_win",
                 "loc_2r", "motor_no", "motor_2r", "boat_no", "boat_2r", "series_orders"],
     "results": ["race_id", "date", "lane", "racer_no", "finish_position", "result_class", "course", "st_value",

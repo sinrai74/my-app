@@ -280,8 +280,8 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     today = {"races": races.assign(date=pd.to_datetime(races["date"])),
              "entries": entries.assign(date=pd.to_datetime(entries["date"]))}
     f = features.program_features(today)
-    f = pd.concat([f, features.window_features(f, h, lag), features.rating_features(f, h, lag)],
-                  axis=1).reset_index(drop=True)
+    f = pd.concat([f, features.window_features(f, h, lag), features.rating_features(f, h, lag),
+                   features.women_features(f, features.women_set(data))], axis=1).reset_index(drop=True)
     f = features._finish(f, pd.DataFrame(columns=["race_id", "lane", "finish_position", "result_class"]))
     missing = [c for c in m.features if c not in f.columns]
     if missing:

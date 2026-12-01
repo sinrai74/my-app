@@ -63,3 +63,22 @@ class TestRating(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWomen(unittest.TestCase):
+    def test_women_set_and_features(self):
+        races = pd.DataFrame({"race_id": ["a1", "a2", "b1", "c1"], "date": pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-01", "2026-01-01"]),
+                              "venue": ["01", "01", "02", "03"], "meet_day": [1, 2, 1, 1],
+                              "race_name": ["予選女子", "予選", "予選", "ほぼ女子予選"]})
+        ents = []
+        for rid, rs in (("a1", "w1 w2 w3 w4 w5 w6"), ("a2", "w1 w2 w3 w4 w7 w8"), ("b1", "w7 m1 m2 m3 m4 m5"),
+                        ("c1", "m6 m7 m8 m9 w1 w2")):
+            ents += [{"race_id": rid, "racer_no": r} for r in rs.split()]
+        ws = features.women_set({"races": races, "entries": pd.DataFrame(ents)})
+        # a1 の6人が種。同じ節（場01・初日 1/1）の a2 も女子の割合 4/8 未満…ではなく節で数える：節の8人中6人 → 女子だけの節
+        self.assertEqual(ws, {f"w{i}" for i in range(1, 9)})
+        t = pd.DataFrame({"race_id": ["x"] * 3 + ["y"] * 2, "racer_no": ["w1", "m1", "w2", "w3", "w4"]})
+        f = features.women_features(t, ws)
+        self.assertEqual(f["woman"].tolist(), [1, 0, 1, 1, 1])
+        self.assertEqual(f["n_women"].tolist(), [2, 2, 2, 2, 2])
+        self.assertEqual(f["all_women"].tolist(), [0, 0, 0, 1, 1])

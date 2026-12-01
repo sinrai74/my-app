@@ -299,6 +299,46 @@ def rating_features(target: pd.DataFrame, h: pd.DataFrame, lag: int, k: float = 
     return out.astype("float32")
 
 
+# ---------------------------------------------------------------- 女子選手（Project 37）
+# 公式の番組表に性別の欄は無い。レース名に「女子」などがあるレース（「ほぼ女子」は除く）の選手を手がかりに、
+# 女子選手の割合が 6割以上の節（場 × 節の初日）を「女子だけの節」として、その節の全選手を女子とする（繰り返す）。
+# 2023〜2026 では 1,795人中 334人、女子だけの節 217（女子の割合が 6割〜99% の節は 0）。
+WOMEN_NAME = "女子|レディ|ヴィーナス|クイーン|女王"
+WOMEN = ["woman", "n_women", "all_women"]
+
+
+def women_set(data: dict) -> set[str]:
+    races, entries = data["races"], data["entries"]
+    if races.empty or entries.empty or "race_name" not in races:
+        return set()
+    r = races[["race_id", "date", "venue", "race_name", "meet_day"]].copy()
+    md = pd.to_numeric(r["meet_day"], errors="coerce").fillna(1)
+    r["meet"] = r["venue"].astype(str) + "_" + (pd.to_datetime(r["date"]) - pd.to_timedelta(md - 1, unit="D")).dt.strftime("%Y%m%d")
+    e = entries[["race_id", "racer_no"]].merge(r, on="race_id", how="inner")
+    e["racer_no"] = e["racer_no"].astype(str)
+    name = e["race_name"].fillna("").astype(str)
+    w = set(e.loc[name.str.contains(WOMEN_NAME) & ~name.str.contains("ほぼ"), "racer_no"])
+    parts = e.groupby("meet")["racer_no"].apply(set)
+    for _ in range(10):
+        allw = [s for s in parts if s and len(s & w) / len(s) >= 0.6]
+        new = w.union(*allw) if allw else set(w)
+        if new == w:
+            break
+        w = new
+    return w
+
+
+def women_features(target: pd.DataFrame, wset: set[str]) -> pd.DataFrame:
+    """target：1艇1行（race_id・racer_no）。レースの単位で閉じた計算。"""
+    woman = target["racer_no"].astype(str).isin(wset).astype("float32")
+    g = woman.groupby(target["race_id"].to_numpy())
+    n = g.transform("sum")
+    size = g.transform("size")
+    return pd.DataFrame({"woman": woman.to_numpy(), "n_women": n.to_numpy(),
+                         "all_women": (n == size).astype("float32").to_numpy()},
+                        index=target.index).astype("float32")
+
+
 def build_years(data: dict, lag: int, h: pd.DataFrame | None = None):
     """年ごとに特徴量を作って順に返す（メモリを抑えるため）。各年の結果は build() の該当部分と同じ。"""
     import gc
@@ -306,10 +346,11 @@ def build_years(data: dict, lag: int, h: pd.DataFrame | None = None):
         h = history(data)
     prog = program_features(data)
     rating = rating_features(prog, h, lag)
+    wset = women_set(data)
     years = prog["date"].dt.year
     for y in sorted(years.unique()):
         f = prog.loc[years == y]
-        f = pd.concat([f, window_features(f, h, lag), rating.loc[f.index]], axis=1)
+        f = pd.concat([f, window_features(f, h, lag), rating.loc[f.index], women_features(f, wset)], axis=1)
         race_ids = set(f["race_id"])
         res = data["results"][data["results"]["race_id"].isin(race_ids)]
         yield int(y), _finish(f.reset_index(drop=True), res)
