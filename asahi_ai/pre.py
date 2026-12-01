@@ -103,7 +103,10 @@ def predict(data: Path, day: dt.date, race_id: str, html: bytes, now=lambda: dt.
         pr = d.model.predict(rows).iloc[0]
         p1 = [float(pr[f"p_win_{i}"]) for i in range(1, 7)]
         tri = [float(x) for x in pr["tri"]]
-        rec.update(status="ok", n_ex=sum(1 for v in ex.values() if v["ex"] is not None),
+        n_ex = sum(1 for v in ex.values() if v["ex"] is not None)
+        # 展示がまだ無いページ（レースの遅れなどで、締切3分前の予定の時刻に展示が終わっていない。11/29 鳴門 6〜9R）は
+        # 確率は記録するが ok にはしない（採点では別に数える）
+        rec.update(status="ok" if n_ex > 0 else "no_exhibition", n_ex=n_ex,
                    ex={str(k): v["ex"] for k, v in ex.items()}, p_win=p1, tri=tri,
                    sum_ok=bool(abs(sum(p1) - 1) < 1e-6 and abs(sum(tri) - 1) < 1e-6))
     except beforeinfo.BeforeinfoError as e:

@@ -78,6 +78,9 @@ class TestPre(unittest.TestCase):
             d = _setup(tmp)
             self.assertEqual(pre.predict(tmp, d, "202612010199", page().encode())["status"], "race_not_in_morning")
             self.assertEqual(pre.predict(tmp, d, "202612010101", b"<html></html>")["status"], "parse_failed")
+            noex = page(ex=("", "", "", "", "", ""))
+            r2 = pre.predict(tmp, d, "202612010101", noex.encode())
+            self.assertEqual((r2["status"], r2["n_ex"]), ("no_exhibition", 0))   # 展示がまだ無いページ
         pre._cache.clear()
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(pre.predict(Path(t), dt.date(2026, 12, 1), "202612010101", b"x")["status"], "no_pre_model")
