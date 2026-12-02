@@ -42,21 +42,24 @@ name: X Ranking Post
         required: false
         default: 'true'
 
-# 【2026-12-02 追加】同時に2本動かさない。後から来た実行は、前の実行が終わって
-# ranking_cache.json を保存（push）してから始まり、guard で止まる。
+# 【2026-12-02 追加・同日夕方に修正】同時に2本動かさない。後から来た実行は前の実行が終わってから始まり、guard で止まる。
+# 手動の試し（dry_run=true）は別のグループにして、待機中の本番の実行を置き換えないようにする。
 concurrency:
-  group: x-ranking
+  group: x-ranking-${{ github.event.inputs.dry_run == 'true' && 'dry' || 'live' }}
   cancel-in-progress: false
 
 jobs:
-  # ── 今日分が送信済みなら何もしない（二重送信の防止、2026-12-02 追加）──────
-  # main の最新の ranking_cache.json の date が今日（JST）なら skip。
+  # ── 今日分が送信済みなら何もしない（二重送信の防止、2026-12-02 追加・修正）──────
+  # 「送信済み」の印は x_ranking_sent.json（本番の送信の直前に main に push する）。dry_run や個別の種類の
+  # 手動実行では書かない。印が無い（導入前）ときだけ、ranking_cache.json の date で代わりに判断する。
   # 手動実行で date・post_type（all 以外）・dry_run・force を指定したときは今までどおり実行する。
+  # 定時の実行が日本時間の 0〜5時台にずれ込んだ場合は、翌日分を深夜に作らないよう何もしない。
   guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       skip: ${{ steps.check.outputs.skip }}
+      live: ${{ steps.check.outputs.live }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -67,19 +70,33 @@ jobs:
       - name: Check today's run
         id: check
         env:
+          EVENT: ${{ github.event_name }}
           IN_FORCE: ${{ github.event.inputs.force }}
           IN_DATE: ${{ github.event.inputs.date }}
           IN_TYPE: ${{ github.event.inputs.post_type }}
           IN_DRY: ${{ github.event.inputs.dry_run }}
         run: |
           TODAY=$(TZ=Asia/Tokyo date +%Y%m%d)
+          HOUR=$(TZ=Asia/Tokyo date +%H)
           git fetch -q --depth 1 origin main
-          D=$(git show origin/main:ranking_cache.json 2>/dev/null \
+          SENT=$(git show origin/main:x_ranking_sent.json 2>/dev/null \
               | python3 -c "import json,sys; print(json.load(sys.stdin).get('date',''))" 2>/dev/null || true)
-          echo "today=$TODAY  ranking_cache.json の date=$D"
-          if [ "${IN_FORCE:-false}" != "true" ] && [ -z "${IN_DATE:-}" ] \
-             && { [ -z "${IN_TYPE:-}" ] || [ "${IN_TYPE}" = "all" ]; } \
-             && [ "${IN_DRY:-false}" != "true" ] && [ "$D" = "$TODAY" ]; then
+          if [ -z "$SENT" ]; then
+            SENT=$(git show origin/main:ranking_cache.json 2>/dev/null \
+                | python3 -c "import json,sys; print(json.load(sys.stdin).get('date',''))" 2>/dev/null || true)
+            echo "x_ranking_sent.json が無い → ranking_cache.json の date で判断"
+          fi
+          LIVE=false
+          if [ -z "${IN_DATE:-}" ] && { [ -z "${IN_TYPE:-}" ] || [ "${IN_TYPE}" = "all" ]; } \
+             && [ "${IN_DRY:-false}" != "true" ]; then
+            LIVE=true
+          fi
+          echo "today=$TODAY hour=$HOUR 送信済みの日=$SENT live=$LIVE event=$EVENT"
+          echo "live=$LIVE" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = "schedule" ] && [ "$((10#$HOUR))" -lt 6 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "定時の実行が深夜（JST ${HOUR}時）にずれ込んだ → 何もしない"
+          elif [ "$LIVE" = "true" ] && [ "${IN_FORCE:-false}" != "true" ] && [ "$SENT" = "$TODAY" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "今日（$TODAY）の分は送信済み → 何もしない"
           else
@@ -207,6 +224,36 @@ jobs:
         run: |
           python x_image.py --all --input ranking_cache.json || echo "画像生成失敗（テキストのみ）"
 
+      # ── 送信済みの印を先に main に入れる（2026-12-02 追加）─────────────
+      # 本番の実行（guard の live=true）だけ。push できなければ送らずに失敗にする（次の定時が送る）。
+      # これで、同じ日に本番の送信が2回動くことは無い（印を入れた後に送信が失敗した日は、その日は送らない）。
+      - name: Claim today's send
+        if: needs.guard.outputs.live == 'true'
+        env:
+          IN_FORCE: ${{ github.event.inputs.force }}
+        run: |
+          # 作業ツリー・HEAD・index には触らず、main の最新に印のファイル1つだけを足した commit を作って push する
+          TODAY=$(TZ=Asia/Tokyo date +%Y%m%d)
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            BASE=$(git rev-parse origin/main)
+            SENT=$(git show "$BASE":x_ranking_sent.json 2>/dev/null \
+                | python3 -c "import json,sys; print(json.load(sys.stdin).get('date',''))" 2>/dev/null || true)
+            if [ "$SENT" = "$TODAY" ] && [ "${IN_FORCE:-false}" != "true" ]; then
+              echo "ほかの実行が先に今日分の印を入れた → 送らない"; exit 1
+            fi
+            printf '{"date": "%s", "run_id": "%s", "claimed_at": "%s"}\n' "$TODAY" "${{ github.run_id }}" \
+                "$(TZ=Asia/Tokyo date -Iseconds)" > "$RUNNER_TEMP/sent.json"
+            BLOB=$(git hash-object -w "$RUNNER_TEMP/sent.json")
+            TREE=$( { git ls-tree "$BASE" | grep -v "$(printf '\t')x_ranking_sent.json$" || true; \
+                      printf '100644 blob %s\tx_ranking_sent.json\n' "$BLOB"; } | git mktree )
+            C=$(git -c user.name="github-actions[bot]" -c user.email="github-actions[bot]@users.noreply.github.com" \
+                commit-tree "$TREE" -p "$BASE" -m "auto: x_ranking sent $TODAY")
+            if git push -q origin "$C":refs/heads/main; then echo "印を入れた（$TODAY）"; exit 0; fi
+            sleep $((i * 5))
+          done
+          echo "印を main に入れられなかった → 送らない"; exit 1
+
       # ── 危険な1号艇を送信 ────────────────────────────────
       - name: Send - Danger Boat1
         if: steps.post_type.outputs.type == 'danger' || steps.post_type.outputs.type == 'all'
@@ -318,7 +365,11 @@ jobs:
           [ -f buyscore_config.json ]    && git add buyscore_config.json    || true
           [ -f daily_stats.json ]        && git add daily_stats.json        || true
           git diff --cached --quiet || git commit -m "auto: update history $(date +%Y%m%d-%H%M)"
-          git push origin main || echo "push失敗"
+          # 実行中に main が進んでいても保存できるように、取り込んでから push する（2026-12-02）
+          for i in 1 2 3; do
+            git pull -q --rebase origin main && git push origin HEAD:main && break
+            echo "push失敗（$i回目）"; sleep 5
+          done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
