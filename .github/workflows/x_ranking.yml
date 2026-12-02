@@ -10,8 +10,17 @@ name: X Ranking Post
     # ないようにする。
     #   7:30 JST = 22:30 UTC（前日）
     - cron: '30 22 * * *'
+    # 【2026-12-02 追加】GitHub の定時の実行は 5〜12時間遅れることがあるため、時刻を3つに増やす。
+    # 一番早く始まった実行だけが送信し、後の実行は下の guard で何もせず終わる（二重送信の防止）。
+    #   7:47 JST = 22:47 UTC、8:13 JST = 23:13 UTC
+    - cron: '47 22 * * *'
+    - cron: '13 23 * * *'
   workflow_dispatch:
     inputs:
+      force:
+        description: '今日分が送信済みでも実行する (true/false)。通常は false'
+        required: false
+        default: 'false'
       post_type:
         description: '投稿種類 (all=通常/danger/hot/awakening/verification/weekly)。手動実行時のみ個別指定可'
         required: false
@@ -33,8 +42,53 @@ name: X Ranking Post
         required: false
         default: 'true'
 
+# 【2026-12-02 追加】同時に2本動かさない。後から来た実行は、前の実行が終わって
+# ranking_cache.json を保存（push）してから始まり、guard で止まる。
+concurrency:
+  group: x-ranking
+  cancel-in-progress: false
+
 jobs:
+  # ── 今日分が送信済みなら何もしない（二重送信の防止、2026-12-02 追加）──────
+  # main の最新の ranking_cache.json の date が今日（JST）なら skip。
+  # 手動実行で date・post_type（all 以外）・dry_run・force を指定したときは今までどおり実行する。
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: ranking_cache.json
+          sparse-checkout-cone-mode: false
+      - name: Check today's run
+        id: check
+        env:
+          IN_FORCE: ${{ github.event.inputs.force }}
+          IN_DATE: ${{ github.event.inputs.date }}
+          IN_TYPE: ${{ github.event.inputs.post_type }}
+          IN_DRY: ${{ github.event.inputs.dry_run }}
+        run: |
+          TODAY=$(TZ=Asia/Tokyo date +%Y%m%d)
+          git fetch -q --depth 1 origin main
+          D=$(git show origin/main:ranking_cache.json 2>/dev/null \
+              | python3 -c "import json,sys; print(json.load(sys.stdin).get('date',''))" 2>/dev/null || true)
+          echo "today=$TODAY  ranking_cache.json の date=$D"
+          if [ "${IN_FORCE:-false}" != "true" ] && [ -z "${IN_DATE:-}" ] \
+             && { [ -z "${IN_TYPE:-}" ] || [ "${IN_TYPE}" = "all" ]; } \
+             && [ "${IN_DRY:-false}" != "true" ] && [ "$D" = "$TODAY" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "今日（$TODAY）の分は送信済み → 何もしない"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
   post:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
