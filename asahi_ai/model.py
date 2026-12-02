@@ -274,17 +274,18 @@ def cond_scores(d: pd.DataFrame, s2, s3) -> tuple[np.ndarray, np.ndarray, np.nda
     R = len(races)
     li = d["lane"].astype(int).to_numpy() - 1
     present = np.isfinite(m1)
+    row_ok = np.isfinite(d["score"].to_numpy(dtype=float))   # 1着の点数が無い艇は2着・3着の候補にもしない（点検の指摘7）
     m2 = np.full((R, 6, 6), -np.inf)
     m3 = np.full((R, 6, 6, 6), -np.inf)
     for a in range(6):
-        sel = present[ri, a] & (li != a)
+        sel = present[ri, a] & (li != a) & row_ok
         if sel.any():
             x = _add_cond(d.loc[sel].copy(), 2, np.full(sel.sum(), a + 1.0))
             m2[ri[sel], a, li[sel]] = s2.score(x)
         for b in range(6):
             if b == a:
                 continue
-            sel = present[ri, a] & present[ri, b] & (li != a) & (li != b)
+            sel = present[ri, a] & present[ri, b] & (li != a) & (li != b) & row_ok
             if sel.any():
                 x = _add_cond(d.loc[sel].copy(), 3, np.full(sel.sum(), a + 1.0), np.full(sel.sum(), b + 1.0))
                 m3[ri[sel], a, b, li[sel]] = s3.score(x)

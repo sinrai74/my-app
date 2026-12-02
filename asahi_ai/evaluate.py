@@ -140,7 +140,7 @@ def run(raw: str, years: list[int], cache: str | None, first_test: str, lags=(1,
         gc.collect()
         cols = features.feature_columns(f)
         # 番組表だけの基準：過去の結果から作った特徴量（窓の集計・休み明け）と、それを使ったレース内の比較を除く
-        hist_prefix = tuple(name + "_" for name, _, _ in features.WINDOWS) + ("rest_days",)
+        hist_prefix = tuple(name + "_" for name, _, _ in features.WINDOWS) + ("rest_days", "elo_") + tuple(features.WOMEN)
         prog_cols = [c for c in cols if not c.startswith(hist_prefix)]
         for fd in folds(f["date"], first_test, train_start, test_months, valid_days):
             sel = lambda a, b: f[(f["date"] >= a) & (f["date"] <= b)]

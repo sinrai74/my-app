@@ -41,6 +41,23 @@ def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def _data_start_year(data_dir: Path, d: dt.date) -> int:
+    """今の朝のモデル（models/lag1）を学習した時に読み始めた年。meta に無い古いモデルは、作った日の前日の年 − 3
+    （学習は --years 3、end ＝ 前日）。モデルが無ければ d.year − 3。"""
+    mp = data_dir / "models" / "lag1" / "meta.json"
+    try:
+        meta = json.loads(mp.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return d.year - 3
+    if meta.get("data_start_year"):
+        return int(meta["data_start_year"])
+    try:
+        made = dt.datetime.fromisoformat(meta["created_at"]).date()
+    except (KeyError, ValueError):
+        return d.year - 3
+    return (made - dt.timedelta(days=1)).year - 3
+
+
 # ---------------------------------------------------------------- 学習（週1回）
 def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1, 2), pre: bool = False,
           stages: bool = True) -> list[dict]:
@@ -80,7 +97,7 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
                 "valid": [str(v0.date()), str(end)], "best_iter": int(m.booster.best_iteration),
                 "model_sha256": _sha(txt), "code_commit": _code_commit(), "parser_version": PARSER_VERSION,
                 "layout_version": LAYOUT_VERSION, "created_at": now_jst().isoformat(timespec="seconds"),
-                "n_train_races": int(tr["race_id"].nunique())}
+                "n_train_races": int(tr["race_id"].nunique()), "data_start_year": ys[0]}
         if stages:
             _fit_stages_and_calib(out, m, tr, va, cols, meta)
         del m
@@ -156,6 +173,7 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: lis
             "best_iter": int(m.booster.best_iteration), "model_sha256": _sha(txt), "code_commit": _code_commit(),
             "parser_version": PARSER_VERSION, "layout_version": LAYOUT_VERSION,
             "created_at": now_jst().isoformat(timespec="seconds"), "n_train_races": int(tr["race_id"].nunique()),
+            "data_start_year": base_meta.get("data_start_year"),
             "ex_coverage": float(f["ex"].notna().mean()), "course_coverage": float(f["course"].notna().mean())}
     _fit_stages_and_calib(out, m, tr, va, pcols, meta)   # 直前のモデルも着順ごと（Project 29）
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -266,8 +284,9 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     prev = d - dt.timedelta(days=1)
     b1 = _ensure_raw(data_dir, "B", prev)
     k1 = _ensure_k(data_dir, prev)
-    # 学習（--years 3）と同じ年から読む：選手のレーティング（Project 35）の始まりを学習とそろえるため
-    data = dataset.load(data_dir / "raw", list(range(d.year - 3, d.year + 1)), cache, slim=True)
+    # 学習と同じ年から読む：選手のレーティング（35）・女子の判定（37）の始まりを、今のモデルの学習とそろえるため。
+    # 年が変わってから最初の学習までの間も、学習した時の年から読む（独立の点検 12/2 の指摘5）。
+    data = dataset.load(data_dir / "raw", list(range(_data_start_year(data_dir, d), d.year + 1)), cache, slim=True)
     h_all = features.history(data)
     last = h_all["date"].max() if len(h_all) else None
     # 前日の成績が過去の成績に入っていることを確かめてから lag 1 にする（開催が無い日もあるので「前日以降の日がある」で判定）

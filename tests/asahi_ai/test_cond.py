@@ -113,3 +113,29 @@ class TestLoadedCond(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCondInf(unittest.TestCase):
+    def test_inf_score_boat_is_not_candidate(self):
+        d = _races(n=2)
+        d.loc[(d["race_id"] == "r00") & (d["lane"] == 3), "score"] = -np.inf
+        s2 = _Fixed(lambda df: 0.5 * df["x"].to_numpy())
+        s3 = _Fixed(lambda df: -0.2 * df["x"].to_numpy())
+        pr = model.race_probabilities_cond(d, s2, s3)
+        np.testing.assert_allclose(pr["tri_sum"], 1.0, atol=1e-9)
+        t = np.stack(pr["tri"])[list(pr["race_id"]).index("r00")]
+        self.assertTrue(np.all(t[(model.PERMS == 2).any(1)] == 0))
+
+
+class TestDataStartYear(unittest.TestCase):
+    def test_start_year(self):
+        import datetime as dt
+        from asahi_ai import daily
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "models" / "lag1"
+            self.assertEqual(daily._data_start_year(Path(t), dt.date(2027, 1, 2)), 2024)   # モデルなし
+            p.mkdir(parents=True)
+            (p / "meta.json").write_text(json.dumps({"created_at": "2026-12-28T03:30:00+09:00"}))
+            self.assertEqual(daily._data_start_year(Path(t), dt.date(2027, 1, 2)), 2023)   # 古い meta：作った日の前日の年 − 3
+            (p / "meta.json").write_text(json.dumps({"data_start_year": 2022, "created_at": "2026-12-28T03:30:00+09:00"}))
+            self.assertEqual(daily._data_start_year(Path(t), dt.date(2027, 1, 2)), 2022)
