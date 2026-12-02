@@ -37,6 +37,9 @@ def _market(odds: dict[str, float]) -> dict[str, float]:
 def _empty():
     return {"races": 0, "ll_model": 0.0, "ll_market": 0.0, "ll_races": 0,
             "ex_top": {"bet": 0, "hits": 0, "pay": 0}, "qu_top": {"bet": 0, "hits": 0, "pay": 0},
+            # ハイブリッド（本人 12/2「2連単と3連単のハイブリッド型」）：本命の2連単の組 a-b を、
+            # 3連単の a-b-○ 4点に締切3分前のオッズの比で分けて買う（tri_dutch）／2連単と合成オッズの高い方で買う（hybrid）
+            "tri_dutch": {"bet": 0, "hits": 0, "pay": 0}, "hybrid": {"bet": 0, "hits": 0, "pay": 0, "chose_tri": 0},
             **{f"ex_ev{t}": {"bet": 0, "hits": 0, "pay": 0, "tickets": 0} for t in EV_RULES}}
 
 
@@ -54,6 +57,17 @@ def score(data_dir: Path, d: dt.date, payouts: list[dict], completed: set[str], 
         elif x.get("bet_type") == "quinella":
             a, b = sorted(int(c) for c in x["combination"].replace("=", "-").split("-"))   # K は「1-2」
             pay_qu.setdefault(x["race_id"], {})[f"{a}={b}"] = int(x["payout_yen"])
+    pay_tri: dict[str, dict[str, int]] = {}
+    for x in payouts:
+        if x.get("payout_kind") == "hit" and x.get("bet_type") == "trifecta":
+            pay_tri.setdefault(x["race_id"], {})[x["combination"]] = int(x["payout_yen"])
+    tri_odds: dict[str, dict[str, float]] = {}
+    for rid in pages:
+        f = data_dir / "odds" / str(d.year) / d.isoformat() / f"{rid}_m3.json"
+        if f.exists():
+            o = json.loads(f.read_text(encoding="utf-8"))
+            if o.get("capture_status") == "ok" and o.get("odds"):
+                tri_odds[rid] = o["odds"]
     status: dict[str, int] = {}
     for v in pages.values():
         status[v["status"]] = status.get(v["status"], 0) + 1
@@ -80,6 +94,27 @@ def score(data_dir: Path, d: dt.date, payouts: list[dict], completed: set[str], 
                 if top in hits:
                     m[slot]["hits"] += 1
                     m[slot]["pay"] += hits[top]
+            top = max(ex, key=ex.get)
+            a, b = top.split("-")
+            o3 = tri_odds.get(rid, {})
+            legs = {f"{a}-{b}-{c}": o3.get(f"{a}-{b}-{c}") for c in "123456" if c not in (a, b)}
+            if top in ex_odds and legs and all(legs.values()):
+                inv = {k: 1.0 / v for k, v in legs.items()}
+                syn = 1.0 / sum(inv.values())                       # 4点に分けたときの合成オッズ
+                hit3 = next((k for k in legs if k in pay_tri.get(rid, {})), None)
+                dutch_pay = round(100 * inv[hit3] / sum(inv.values()) * pay_tri[rid][hit3] / 100) if hit3 else 0
+                m["tri_dutch"]["bet"] += 100
+                m["tri_dutch"]["hits"] += int(bool(hit3))
+                m["tri_dutch"]["pay"] += dutch_pay
+                use_tri = syn > ex_odds[top]
+                m["hybrid"]["bet"] += 100
+                m["hybrid"]["chose_tri"] += int(use_tri)
+                if use_tri:
+                    m["hybrid"]["hits"] += int(bool(hit3))
+                    m["hybrid"]["pay"] += dutch_pay
+                elif top in hit_ex:
+                    m["hybrid"]["hits"] += 1
+                    m["hybrid"]["pay"] += hit_ex[top]
             for t in EV_RULES:
                 slot = m[f"ex_ev{t}"]
                 for k, o in ex_odds.items():
