@@ -422,6 +422,38 @@ def score_pre_day(data_dir: Path, d: dt.date) -> dict | None:
     return rec
 
 
+def score_odds2_day(data_dir: Path, d: dt.date) -> dict | None:
+    """2連単・2連複の答え合わせ（Project 40）。odds2/ のページが無い日・済んだ日・B/K が無い日は何もしない。"""
+    from . import build, odds2_score
+    o2 = data_dir / "odds2" / str(d.year) / d.isoformat()
+    pred_p = data_dir / "predictions" / str(d.year) / f"{d.isoformat()}.jsonl"
+    out = data_dir / "scores_odds2" / str(d.year) / f"{d.isoformat()}.json"
+    bpath = data_dir / "raw" / "B" / str(d.year) / f"b{d:%y%m%d}.lzh"
+    kpath = data_dir / "raw" / "K" / str(d.year) / f"k{d:%y%m%d}.lzh"
+    if not o2.exists() or not pred_p.exists() or out.exists() or not (bpath.exists() and kpath.exists()):
+        return None
+    b = parse_b.parse_b(archive.extract_single(bpath.read_bytes()).data, d)
+    k = parse_k.parse_k(archive.extract_single(kpath.read_bytes()).data, d)
+    t = build.build_day(d, b, k)
+    completed = {r["race_id"] for r in t.races if r["race_status"] == "completed" and not r["quarantined"]}
+    morning: dict[str, dict] = {}
+    for l in pred_p.read_text(encoding="utf-8").splitlines():
+        if l.strip():
+            p = json.loads(l)
+            cl = p.get("race_closed_at")
+            if not (cl and p["prediction_cutoff_at"][:19].replace("T", " ") >= cl):   # 締切より後の予測は使わない
+                morning[p["race_id"]] = p
+    pre: dict[str, dict] = {}
+    pdir = data_dir / "predictions_pre" / str(d.year) / d.isoformat()
+    if pdir.exists():
+        for f in sorted(pdir.glob("*.json")):
+            r = json.loads(f.read_text(encoding="utf-8"))
+            cl = (morning.get(r["race_id"]) or {}).get("race_closed_at")
+            if r.get("status") == "ok" and not (cl and r["predicted_at"][:19].replace("T", " ") >= cl):
+                pre[r["race_id"]] = r
+    return odds2_score.score(data_dir, d, list(t.payouts), completed, morning, pre)
+
+
 def score_tickets_day(data_dir: Path, d: dt.date) -> dict | None:
     """朝刊のレースの買い目の答え合わせ（Project 27）。記録が無い日・済んだ日・B/K が無い日は何もしない。"""
     from . import build, tickets
@@ -497,6 +529,15 @@ def main(argv=None) -> int:
                                                                               for k, v in rt["rules"].items()}}), flush=True)
             except Exception as e:  # noqa: BLE001  買い目の採点の失敗で予測の採点を止めない
                 print(f"SCORE_TICKETS_ERROR {day} {type(e).__name__}", flush=True)
+            try:
+                ro = score_odds2_day(data, day)
+                if ro:
+                    print("SCORE_ODDS2 " + json.dumps({"date": ro["date"], "pages": ro["pages"],
+                                                       **{n: {"races": ro[n]["races"], "ll_model": ro[n]["ll_model"],
+                                                              "ll_market": ro[n]["ll_market"]}
+                                                          for n in ("morning", "pre")}}), flush=True)
+            except Exception as e:  # noqa: BLE001  2連単の採点の失敗で予測の採点を止めない
+                print(f"SCORE_ODDS2_ERROR {day} {type(e).__name__}", flush=True)
             r = score_day(data, day)
             if r:
                 print("SCORE " + json.dumps({k: v for k, v in r.items() if k != "program_vs_b"} |

@@ -116,3 +116,89 @@ def page_update_text(html: bytes | str) -> str | None:
     s = re.sub(r"\s+", " ", s)
     m = re.search(r"(締切時オッズ|オッズ更新時間[^0-9]{0,10}\d{1,2}:\d{2}|\d{1,2}:\d{2}\s*現在)", s)
     return m.group(1) if m else None
+
+
+# ---------------------------------------------------------------- 2連単・2連複（odds2tf のページ、Project 40）
+def _table_after(soup, label: str):
+    """見出し（title7_mainLabel）が label の直後にある、oddsPoint を含む表。"""
+    for sp in soup.find_all("span", class_="title7_mainLabel"):
+        if sp.get_text(strip=True) == label:
+            t = sp.find_next("table")
+            if t is not None and t.find("td", class_="oddsPoint"):
+                return t
+    raise OddsTableError(f"「{label}」の表が無い")
+
+
+def _pairs_table(table, quinella: bool) -> tuple[dict[str, float], set[str]]:
+    firsts = [int(th.get_text(strip=True)) for th in table.select("thead th") if th.get_text(strip=True).isdigit()]
+    if sorted(firsts) != [1, 2, 3, 4, 5, 6]:
+        raise OddsTableError(f"thead の艇番が不正: {firsts}")
+    out: dict[str, float] = {}
+    seen: set[str] = set()
+    rows = table.select("tbody tr")
+    if not rows:
+        raise OddsTableError("tbody に行がない")
+    for tr in rows:
+        tds = tr.find_all("td")
+        if len(tds) != 12:
+            raise OddsTableError(f"行のセル数が 12 でない: {len(tds)}")
+        for col in range(6):
+            b_td, o_td = tds[2 * col], tds[2 * col + 1]
+            if "is-disabled" in (b_td.get("class") or []):
+                if not quinella or "is-disabled" not in (o_td.get("class") or []):
+                    raise OddsTableError("空きのセルの位置が想定と違う")
+                continue
+            if "oddsPoint" not in (o_td.get("class") or []):
+                raise OddsTableError("オッズのセルの位置が想定と違う")
+            a, b = firsts[col], _boat_no(b_td)
+            if a == b:
+                raise OddsTableError(f"組番が不正: {a}-{b}")
+            if quinella:
+                if not a < b:
+                    raise OddsTableError(f"2連複の組番の向きが想定と違う: {a}={b}")
+                combo = f"{a}={b}"
+            else:
+                combo = f"{a}-{b}"
+            if combo in seen:
+                raise OddsTableError(f"組番が重複: {combo}")
+            seen.add(combo)
+            v = _odds_value(o_td)
+            if v is not None:
+                out[combo] = v
+    return out, seen
+
+
+def parse_exacta_quinella(html: bytes | str) -> dict[str, dict[str, float]]:
+    """2連単・2連複のページ → {"exacta": {"1-2": 9.7, ...}, "quinella": {"1=2": 8.7, ...}}。
+    数値でないセル（欠場・発売前など）の組番は含めない。表が無い・構造が違うときは OddsTableError。"""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(html, "html.parser")
+    ex, ex_seen = _pairs_table(_table_after(soup, "2連単オッズ"), quinella=False)
+    qu, qu_seen = _pairs_table(_table_after(soup, "2連複オッズ"), quinella=True)
+    if len(ex_seen) != 30:
+        raise OddsTableError(f"2連単の組番が30通りでない: {len(ex_seen)}")
+    if len(qu_seen) != 15:
+        raise OddsTableError(f"2連複の組番が15通りでない: {len(qu_seen)}")
+    return {"exacta": ex, "quinella": qu}
+
+
+def load_odds2_day(data_dir, day) -> dict[str, dict]:
+    """odds2/<年>/<日>/<race_id>_m3.html.gz を読んで {race_id: {"exacta":…, "quinella":…, "update": 文字 | None,
+    "status": "ok" | "canceled" | "parse_failed"}} を返す（保存しているページだけ。新しいアクセスは無い）。"""
+    import gzip
+    from pathlib import Path
+    d = Path(data_dir) / "odds2" / str(day.year) / day.isoformat()
+    out: dict[str, dict] = {}
+    for p in sorted(d.glob("*_m3.html.gz")):
+        rid = p.name.split("_")[0]
+        html = gzip.decompress(p.read_bytes())
+        try:
+            r = parse_exacta_quinella(html)
+            r["status"] = "ok"
+        except OddsTableError as e:
+            canceled = "該当レースは中止" in html.decode("utf-8", errors="replace")
+            r = {"exacta": {}, "quinella": {}, "status": "canceled" if canceled else "parse_failed",
+                 "error": str(e)[:200]}
+        r["update"] = page_update_text(html)
+        out[rid] = r
+    return out
