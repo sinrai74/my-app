@@ -985,6 +985,9 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
         # note用: スコア40以上の全レース（ランク問わず）
         "all_danger":      sorted(danger_list, key=lambda x: -x["score"]),
         "all_manshuu":     sorted(upset_list,  key=lambda x: -x["score"]),
+        # 出走表の元と日付（後から「どの出走表で作ったか」を確かめるため。独立の精査 12/3 の B8）
+        "program_source":    "official_b" if any(p.get("_source") == "official_b" for p in programs) else "openapi",
+        "program_race_dates": sorted({str(p.get("race_date")) for p in programs}),
     }
 
     # ranking_cache.json に保存
