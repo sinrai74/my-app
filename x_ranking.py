@@ -818,6 +818,16 @@ def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
     return {"all_top10": [fmt(k) for k in order[:10]],
             "no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]]}
 
+
+def _danger_order(x: dict):
+    """危険な1号艇の並べ方（2026-12-04、本人の承認。Project 51）：候補（危険の点数 40 以上）の中で、
+    直した1着の指数（asahi_paper_rank.json）の1号艇の1着確率が低い順。同じなら危険の点数の高い順。
+    検証（10/1〜12/1、620件）で上位10件の1号艇が負けた率 73.1% → 77.4%。指数が無いときは危険の点数の順の後ろに置く。"""
+    ri = x.get("rank_index") or {}
+    r1 = ri.get(1) or ri.get("1") or {}
+    t1 = r1.get("top1")
+    return (0 if t1 is not None else 1, t1 if t1 is not None else 0.0, -x.get("score", 0))
+
 def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     """全4ランキングを生成して辞書で返す"""
     if not race_date:
@@ -1041,12 +1051,12 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
 
     result = {
         "date":            race_date,
-        "danger_boat1":    sorted(danger_list, key=lambda x: -x["score"])[:10],
+        "danger_boat1":    sorted(danger_list, key=_danger_order)[:10],
         "hot_motor":       sorted(hot_list,    key=lambda x: -x["score"])[:20],
         "manshuu_alert":   sorted(upset_list,  key=lambda x: -x["score"])[:10],
         "awakening_motor": sorted(awake_list,  key=lambda x: -x["score"])[:10],
         # note用: スコア40以上の全レース（ランク問わず）
-        "all_danger":      sorted(danger_list, key=lambda x: -x["score"]),
+        "all_danger":      sorted(danger_list, key=_danger_order),
         "all_manshuu":     sorted(upset_list,  key=lambda x: -x["score"]),
         # 出走表の元と日付（後から「どの出走表で作ったか」を確かめるため。独立の精査 12/3 の B8）
         "program_source":    "official_b" if any(p.get("_source") == "official_b" for p in programs) else "openapi",
