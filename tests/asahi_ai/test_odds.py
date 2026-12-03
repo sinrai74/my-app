@@ -348,7 +348,7 @@ class TestPaperCompare(unittest.TestCase):
 class TestAllRaces(unittest.TestCase):
     @unittest.skipUnless(HAS_BS4, "bs4 が無い")
     def test_all_races_m3_only_and_stop_on_first_refusal(self):
-        """12/4〜1/3 は全レースの締切3分前の3連単だけを取る（印の無いレースは直前情報・2連単・10分前は取らない）。拒否は1回で止める。"""
+        """12/4〜1/3 は全レースの締切3分前の3連単だけを取る（印の無いレースは直前情報・2連単・10分前は取らない）。拒否が続いたら止める。"""
         from tests.asahi_ai.test_odds import page
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "predictions" / "2026" / "2026-12-05.jsonl"
@@ -387,4 +387,4 @@ class TestAllRaces(unittest.TestCase):
                     mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, pp, r: (pp.parent.mkdir(parents=True, exist_ok=True), pp.write_text("x"))):
                 st = odds_capture.run(Path(tmp2), dt.date(2026, 12, 5), 900, sleep=sleep, now=now, news=lambda: {}, paper=None)
             self.assertTrue(st["blocked"])
-            self.assertEqual(len(calls), 1)
+            self.assertEqual(len(calls), odds_capture.BLOCK_AFTER)
