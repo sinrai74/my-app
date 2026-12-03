@@ -72,6 +72,27 @@ def score(data_dir: Path, d: dt.date, payouts: list[dict], completed: set[str], 
     for v in pages.values():
         status[v["status"]] = status.get(v["status"], 0) + 1
     rec = {"date": d.isoformat(), "pages": status}
+    # 3連単：モデルと市場（締切3分前のオッズ）のどちらが当たっているか（本人 12/3「データが集まれば解決する？」）。
+    # 市場の確率は 1/オッズ を合計1に直したもの。ll_model < ll_market ならモデルの方が当たっている。
+    keys3 = [f"{a + 1}-{b + 1}-{c + 1}" for a, b, c in PERMS]
+    for name, preds in (("morning", morning), ("pre", pre)):
+        acc = {"races": 0, "ll_model": 0.0, "ll_market": 0.0}
+        for rid, o3 in tri_odds.items():
+            hit = next(iter(pay_tri.get(rid, {})), None)
+            if rid not in completed or rid not in preds or hit is None or len(pay_tri[rid]) != 1:
+                continue
+            inv = {k: 1.0 / o3[k] for k in keys3 if o3.get(k)}
+            if hit not in inv or len(inv) < 110:
+                continue
+            tot = sum(inv.values())
+            pm = dict(zip(keys3, preds[rid]["tri"]))
+            acc["races"] += 1
+            acc["ll_model"] += -float(np.log(max(pm.get(hit, 0.0), 1e-12)))
+            acc["ll_market"] += -float(np.log(inv[hit] / tot))
+        if acc["races"]:
+            acc["ll_model"] = round(acc["ll_model"] / acc["races"], 4)
+            acc["ll_market"] = round(acc["ll_market"] / acc["races"], 4)
+        rec[f"tri_vs_market_{name}"] = acc
     for name, preds in (("morning", morning), ("pre", pre)):
         m = _empty()
         for rid, pg in pages.items():
