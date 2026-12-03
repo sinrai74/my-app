@@ -1,21 +1,223 @@
 {
-  "_comment": "今の朝刊（新聞）の2着以内・3着以内の指数だけに使う上書き（2026-12-03、本人の承認。Project 48）。asahi_config.json の lane_rank_scores は荒れ検知（notify_arashi.py）と共有なので書き換えず、x_ranking.py が新聞を作るときだけこの値で上書きする。1着（first_place）・危険度は変えない。値は 2026-07-05〜09-30 の紙面 3,770レースで決め、10/1〜12/1 の 2,794レースで確かめた。",
-  "lane_base_rate": {
-    "1": {"second": 17.4, "third": 8.9},
-    "2": {"second": 24.7, "third": 18.6},
-    "3": {"second": 21.5, "third": 19.8},
-    "4": {"second": 16.4, "third": 19.7},
-    "5": {"second": 12.1, "third": 17.5},
-    "6": {"second": 7.9, "third": 15.5}
+ "_comment": "今の朝刊（新聞）の2着以内・3着以内の指数だけに使う上書き（2026-12-03、本人の承認。Project 48）。asahi_config.json の lane_rank_scores は荒れ検知（notify_arashi.py）と共有なので書き換えず、x_ranking.py が新聞を作るときだけこの値で上書きする。1着（first_place）・危険度は変えない。値は 2026-07-05〜09-30 の紙面 3,770レースで決め、10/1〜12/1 の 2,794レースで確かめた。 2026-12-03 夜：1着（first_place）も同じ方法で直し、3連単の出目の表（1着→2着・1着→3着・2着→3着の補正、対数）を足した（Project 50）。",
+ "lane_base_rate": {
+  "1": {
+   "second": 17.4,
+   "third": 8.9
   },
-  "second_place": {
-    "win_rate_weight": 2.5, "local_win_weight": 0.0, "avg_st_weight": 0.0, "motor_weight": 0.0,
-    "course_st_weight": 1.0, "course_perf_weight": 0.0, "ability_trend_weight": 0.0,
-    "f_risk_weight": 0.0, "danger_penalty_weight": 0.0
+  "2": {
+   "second": 24.7,
+   "third": 18.6
   },
-  "third_place": {
-    "win_rate_weight": 1.7, "local_win_weight": 0.33, "avg_st_weight": 0.0, "motor_weight": 0.0,
-    "course_st_weight": 0.0, "course_perf_weight": 0.0, "ability_trend_weight": 0.0,
-    "f_risk_weight": 0.0, "danger_penalty_weight": 0.0
+  "3": {
+   "second": 21.5,
+   "third": 19.8
+  },
+  "4": {
+   "second": 16.4,
+   "third": 19.7
+  },
+  "5": {
+   "second": 12.1,
+   "third": 17.5
+  },
+  "6": {
+   "second": 7.9,
+   "third": 15.5
   }
+ },
+ "second_place": {
+  "win_rate_weight": 2.5,
+  "local_win_weight": 0.0,
+  "avg_st_weight": 0.0,
+  "motor_weight": 0.0,
+  "course_st_weight": 1.0,
+  "course_perf_weight": 0.0,
+  "ability_trend_weight": 0.0,
+  "f_risk_weight": 0.0,
+  "danger_penalty_weight": 0.0
+ },
+ "third_place": {
+  "win_rate_weight": 1.7,
+  "local_win_weight": 0.33,
+  "avg_st_weight": 0.0,
+  "motor_weight": 0.0,
+  "course_st_weight": 0.0,
+  "course_perf_weight": 0.0,
+  "ability_trend_weight": 0.0,
+  "f_risk_weight": 0.0,
+  "danger_penalty_weight": 0.0
+ },
+ "lane_base_rate_first": {
+  "1": 54.6,
+  "2": 13.9,
+  "3": 12.6,
+  "4": 10.1,
+  "5": 5.8,
+  "6": 3.0
+ },
+ "first_place": {
+  "win_rate_weight": 3.73,
+  "local_win_weight": 0.27,
+  "avg_st_weight": 1.08,
+  "motor_weight": 0.08,
+  "course_st_weight": 1.1,
+  "course_perf_weight": 1.37,
+  "ability_trend_weight": 0.135,
+  "f_risk_weight": 0.0,
+  "danger_penalty_weight": 3.95
+ },
+ "lane6_normal_suppress_ratio": 1.0,
+ "trifecta_table": {
+  "pair12": [
+   [
+    0.0,
+    0.2165,
+    0.1164,
+    -0.2057,
+    -0.1576,
+    -0.1707
+   ],
+   [
+    0.4988,
+    0.0,
+    0.2943,
+    0.0033,
+    -0.1762,
+    -0.2874
+   ],
+   [
+    0.2774,
+    -0.0916,
+    0.0,
+    0.153,
+    0.1326,
+    -0.1461
+   ],
+   [
+    -0.0747,
+    -0.3959,
+    -0.2693,
+    0.0,
+    0.532,
+    0.3852
+   ],
+   [
+    0.048,
+    -0.1263,
+    -0.3959,
+    0.0309,
+    0.0,
+    0.4703
+   ],
+   [
+    0.055,
+    0.0171,
+    -0.4596,
+    -0.1343,
+    -0.1395,
+    0.0
+   ]
+  ],
+  "pair13": [
+   [
+    0.0,
+    0.2286,
+    0.0392,
+    -0.0929,
+    -0.1915,
+    -0.1846
+   ],
+   [
+    0.5329,
+    0.0,
+    0.1476,
+    0.0177,
+    -0.132,
+    -0.2334
+   ],
+   [
+    0.3348,
+    0.0264,
+    0.0,
+    -0.0399,
+    0.0377,
+    -0.0337
+   ],
+   [
+    0.3162,
+    -0.1729,
+    -0.1358,
+    0.0,
+    0.1924,
+    -0.0227
+   ],
+   [
+    0.3484,
+    0.0203,
+    -0.2146,
+    -0.276,
+    0.0,
+    0.149
+   ],
+   [
+    0.3479,
+    -0.2507,
+    -0.2678,
+    -0.2672,
+    -0.2236,
+    0.0
+   ]
+  ],
+  "pair23": [
+   [
+    0.0,
+    0.2532,
+    0.0883,
+    0.1828,
+    0.1501,
+    0.1301
+   ],
+   [
+    0.2847,
+    0.0,
+    -0.1007,
+    -0.2207,
+    -0.1075,
+    -0.2361
+   ],
+   [
+    0.103,
+    -0.1944,
+    0.0,
+    -0.2974,
+    -0.1872,
+    -0.138
+   ],
+   [
+    0.4766,
+    -0.2239,
+    -0.2418,
+    0.0,
+    -0.1063,
+    -0.0576
+   ],
+   [
+    0.4413,
+    0.0239,
+    -0.1383,
+    -0.1116,
+    0.0,
+    -0.0239
+   ],
+   [
+    0.5746,
+    -0.007,
+    -0.0389,
+    -0.2113,
+    -0.0661,
+    0.0
+   ]
+  ]
+ }
 }

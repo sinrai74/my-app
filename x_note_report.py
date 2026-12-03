@@ -1251,7 +1251,15 @@ def _featured_boats_html(d: dict) -> str:
         f'<tbody>{table_rows}</tbody></table>'
     )
 
-    return fr_html + table_html
+    # 【2026-12-03】AIの買い目（1号艇の1着を除く上位10点。直した指数＋出目の表、Project 50）
+    tk_html = ""
+    cands = (d.get("ticket_candidates") or {}).get("no1_top10") or []
+    if cands:
+        tk_html = ('<div class="rc-tickets"><div class="fr-title">AIの買い目（3連単・10点）</div>'
+                   f'<div class="tk-list">{" / ".join(cands)}</div>'
+                   '<div class="tk-note">確率の高い順。1号艇の1着は除く。検証（10/1〜12/1）では的中 23%・回収率 79%（100%未満）</div></div>')
+
+    return fr_html + table_html + tk_html
 
 
 def generate_html(data: dict, output_path: str) -> None:
@@ -1601,6 +1609,9 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 .cs-table thead th{{color:var(--gray);font-weight:normal}}
 .mr{{color:#bbb;font-size:.85em;margin:3px 0}}
 /* 注目選手（危険艇速報：代わりに狙うべき艇） */
+.rc-tickets{{margin-top:8px;background:#1a1a2e;border:1px solid #3949ab;border-radius:6px;padding:8px 10px}}
+.tk-list{{font-family:monospace;font-size:14px;line-height:1.7;word-break:break-word}}
+.tk-note{{font-size:11px;opacity:.7;margin-top:4px}}
 .rc-featured{{margin-top:10px;background:#132313;border:1px solid #2e7d32;border-radius:6px;padding:8px 10px}}
 .fr-title{{color:#66bb6a;font-weight:bold;font-size:.85em;margin-bottom:6px}}
 .fr-item{{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:.88em}}

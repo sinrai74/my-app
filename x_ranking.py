@@ -783,13 +783,38 @@ def _paper_rank_config() -> dict:
         lrs = cfg["lane_rank_scores"]
         for lane, v in ov.get("lane_base_rate", {}).items():
             lrs["lane_base_rate"].setdefault(lane, {}).update(v)
-        for k in ("second_place", "third_place"):
+        for lane, v in ov.get("lane_base_rate_first", {}).items():
+            lrs["lane_base_rate"].setdefault(lane, {})["first"] = v
+        for k in ("first_place", "second_place", "third_place"):
             lrs[k].update(ov.get(k, {}))
-        log.info("[新聞の指数] 2着・3着は asahi_paper_rank.json の上書きを使う")
+        if "lane6_normal_suppress_ratio" in ov:
+            lrs["lane6_first_place_conditions"]["normal_suppress_ratio"] = ov["lane6_normal_suppress_ratio"]
+        cfg["_paper_trifecta_table"] = ov.get("trifecta_table")
+        log.info("[新聞の指数] 1着・2着・3着は asahi_paper_rank.json の上書きを使う")
     except Exception as e:  # noqa: BLE001
         log.warning("[新聞の指数] 上書きを読めない（元の設定のまま）: %s", e)
     _PAPER_RANK_CFG = cfg
     return cfg
+
+
+def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
+    """新聞の1着・2着・3着の指数と出目の表（asahi_paper_rank.json）から、3連単の確率の高い順の買い目（Project 50）。
+    no1_top10：1号艇の1着を除いた上位10点。all_top18：全部から上位18点。"""
+    import itertools
+    import math
+    if not table or len(rank_index) < 6:
+        return {}
+    p1 = {l: max(rank_index[l]["top1"], 0.01) / 100 for l in rank_index}
+    p2 = {l: max(rank_index[l]["top2"] - rank_index[l]["top1"], 0.01) / 100 for l in rank_index}
+    p3 = {l: max(rank_index[l]["top3"] - rank_index[l]["top2"], 0.01) / 100 for l in rank_index}
+    t12, t13, t23 = table["pair12"], table["pair13"], table["pair23"]
+    z = {}
+    for a, b, c in itertools.permutations(sorted(rank_index), 3):
+        z[(a, b, c)] = (math.log(p1[a]) + math.log(p2[b]) + math.log(p3[c])
+                        + t12[a - 1][b - 1] + t13[a - 1][c - 1] + t23[b - 1][c - 1])
+    order = sorted(z, key=lambda k: -z[k])
+    fmt = lambda k: f"{k[0]}-{k[1]}-{k[2]}"  # noqa: E731
+    return {"no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]]}
 
 def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     """全4ランキングを生成して辞書で返す"""
@@ -886,6 +911,11 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
             paper_cfg = _paper_rank_config()
             rank_index = calc_rank_index_v2(boats, config=paper_cfg)
             featured_boats = select_featured_boats(boats, rank_index, d_score, config=paper_cfg)
+            try:
+                ticket_cands = _ticket_candidates(rank_index, paper_cfg.get("_paper_trifecta_table"))
+            except Exception as e:  # noqa: BLE001
+                log.warning("[買い目] 作れない: %s", e)
+                ticket_cands = {}
 
             danger_list.append({
                 "venue":        venue_name,
@@ -914,6 +944,7 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
                 "boat1_1c_nyuko":   boat1.course_nyuko[0] if boat1 else 0,
                 # 上位進出指数（各艇: top1/top2/top3、0-100）と注目選手
                 "rank_index":     rank_index,
+                "ticket_candidates": ticket_cands,
                 "featured_boats": featured_boats,
             })
 
