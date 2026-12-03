@@ -92,7 +92,7 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
     done = completed
     fetched = (rec.get("paper_fetched_at") or "")[:16].replace("T", " ")
     res = {name: {"races": 0, "tickets": 0, "hits": 0, "bet": 0, "pay": 0, "payouts": []}
-           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal", "paper_ai10", "paper_ai10_no1"]}
+           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal", "paper_ai10", "paper_ai10_no1", "paper_ai10_x"]}
     _calib: dict = {}
 
     def calib_for(p):
@@ -121,6 +121,9 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
                     prob = dict(zip(PERMS, p["tri"]))
                     lists["paper_18_ev"] = [c for c in r["tickets"]["paper_18"]
                                             if o["odds"].get(c) and prob[c] * o["odds"][c] >= 1.0]
+                    if r["tickets"].get("paper_ai10"):   # 本人の案（12/3 19:32）：1号艇の1着とオッズ15倍以下を除く
+                        lists["paper_ai10_x"] = [c for c in r["tickets"]["paper_ai10"]
+                                                 if not c.startswith("1-") and (o["odds"].get(c) or 0) > 15]
             # 帯ごとの補正をかけた確率で同じ判定（Project 29、11/30 18時台に追加登録）
             if p and "paper_18_ev" in lists and calib_for(p):
                 import numpy as np
