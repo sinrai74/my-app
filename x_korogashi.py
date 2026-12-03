@@ -443,8 +443,11 @@ def scan_all_races(
     if not race_date:
         race_date = datetime.now(JST).strftime("%Y%m%d")
 
-    programs = fetch_programs(race_date)
-    previews  = fetch_previews(race_date)
+    # 【2026-12-03】日付の違う出走表・直前情報（OpenAPI の today.json が前の日のまま）を捨て、出走表が無ければ公式 B から作る。
+    # 12/3 は前の日の出走表・直前情報で「確定版 展示反映済」として送っていた
+    from x_program_fallback import programs_for_date, previews_for_date
+    programs = programs_for_date(fetch_programs(race_date), race_date)
+    previews  = previews_for_date(fetch_previews(race_date), race_date)
 
     if not programs:
         log.warning("[転がし] 出走表なし: %s", race_date)

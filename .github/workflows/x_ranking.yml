@@ -93,9 +93,9 @@ jobs:
           fi
           echo "today=$TODAY hour=$HOUR 送信済みの日=$SENT live=$LIVE event=$EVENT"
           echo "live=$LIVE" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT" = "schedule" ] && [ "$((10#$HOUR))" -lt 6 ]; then
+          if [ "$EVENT" = "schedule" ] && { [ "$((10#$HOUR))" -lt 6 ] || [ "$((10#$HOUR))" -ge 15 ]; }; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "定時の実行が深夜（JST ${HOUR}時）にずれ込んだ → 何もしない"
+            echo "定時の実行が JST ${HOUR}時にずれ込んだ（朝版を送るのは 6〜14時台だけ）→ 何もしない"
           elif [ "$LIVE" = "true" ] && [ "${IN_FORCE:-false}" != "true" ] && [ "$SENT" = "$TODAY" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "今日（$TODAY）の分は送信済み → 何もしない"
@@ -212,7 +212,11 @@ jobs:
               echo "[警告] 期待日付($EXPECTED_DATE)のデータ未反映 or 空。${RETRY_WAIT}秒後にリトライ ($i/$MAX_RETRY)"
               sleep $RETRY_WAIT
             else
-              echo "[警告] リトライ上限到達。取得できたデータのまま続行します（開催なしの可能性）"
+              # 【2026-12-03】前の日の ranking_cache.json のまま新聞を送らないよう、ここで止める（印も入れず、送らない。
+              # 次の定時・毎朝の確認の起動でやり直す）。続行していた頃は、前の日の新聞を今日の分として送りえた。
+              echo "[停止] $EXPECTED_DATE の出走表で新聞を作れなかった → 送らずに終える"
+              rm -f _check_ranking_date.py
+              exit 1
             fi
           done
 
@@ -256,6 +260,8 @@ jobs:
 
       # ── 危険な1号艇を送信 ────────────────────────────────
       - name: Send - Danger Boat1
+        id: send_1
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: steps.post_type.outputs.type == 'danger' || steps.post_type.outputs.type == 'all'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -269,6 +275,8 @@ jobs:
 
       # ── 激走モーターを送信 ───────────────────────────────
       - name: Send - Hot Motor
+        id: send_2
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: steps.post_type.outputs.type == 'hot' || steps.post_type.outputs.type == 'all'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -282,6 +290,8 @@ jobs:
 
       # ── 覚醒モーターを送信（覚醒度90以上のみ）───────────
       - name: Send - Awakening Motor
+        id: send_3
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: steps.post_type.outputs.type == 'awakening' || steps.post_type.outputs.type == 'all'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -301,6 +311,8 @@ jobs:
 
       # ── 検証結果を送信（前日分） ─────────────────────────
       - name: Send - Verification
+        id: send_4
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: steps.post_type.outputs.type == 'verification' || steps.post_type.outputs.type == 'all'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -315,6 +327,8 @@ jobs:
 
       # ── AI実績ページ生成・送信 ───────────────────────────
       - name: Send - Results Page
+        id: send_5
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: steps.post_type.outputs.type == 'danger' || steps.post_type.outputs.type == 'all'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -328,6 +342,8 @@ jobs:
 
       # ── noteレポート生成・送信 ───────────────────────────
       - name: Send Note Report
+        id: send_6
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: steps.post_type.outputs.type == 'danger' || steps.post_type.outputs.type == 'all'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -343,6 +359,8 @@ jobs:
       # いたが、cronを1本に統合したため、実行時にJSTで曜日を判定する
       # 方式に変更した（Determine day of weekステップの結果を使う）。
       - name: Send Weekly Report
+        id: send_7
+        continue-on-error: true   # 1つ失敗しても他の送信は続ける（2026-12-03）。最後にまとめて失敗にする
         if: (steps.post_type.outputs.type == 'all' && steps.dow.outputs.is_sunday == 'true') || github.event.inputs.post_type == 'weekly'
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
@@ -372,6 +390,14 @@ jobs:
           done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Report send failures
+        if: always()
+        run: |
+          for o in ${{ steps.send_1.outcome }} ${{ steps.send_2.outcome }} ${{ steps.send_3.outcome }} ${{ steps.send_4.outcome }} ${{ steps.send_5.outcome }} ${{ steps.send_6.outcome }} ${{ steps.send_7.outcome }}; do
+            if [ "$o" = "failure" ]; then echo "送信の段に失敗がある（上のログを確認）"; exit 1; fi
+          done
+          echo "送信の段の失敗なし"
 
       - name: Skip commit (manual dry check)
         if: always() && github.event_name == 'workflow_dispatch' && github.event.inputs.save_data == 'false'

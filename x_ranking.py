@@ -158,8 +158,9 @@ def update_motor_history(race_date: str) -> int:
         log.warning("[履歴] 結果取得失敗: %s", race_date)
         return 0
 
-    # 出走表からモーター番号・選手番号を引く
-    programs = fetch_programs(race_date)
+    # 出走表からモーター番号・選手番号を引く（日付の違う出走表は捨て、無ければ公式 B。2026-12-03）
+    from x_program_fallback import programs_for_date
+    programs = programs_for_date(fetch_programs(race_date), race_date)
     prog_map: dict[tuple[int, int], dict[int, dict]] = {}
     for p in programs:
         vn  = p.get("race_stadium_number")
@@ -248,16 +249,42 @@ def update_motor_history(race_date: str) -> int:
     if not rows:
         log.info("[履歴] 追記レコードなし: %s", race_date)
         return 0
+    return _replace_history_day(race_date, rows)
 
-    file_exists = os.path.exists(MOTOR_HISTORY)
-    with open(MOTOR_HISTORY, "a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=MOTOR_HISTORY_FIELDS)
-        if not file_exists:
-            writer.writeheader()
-        writer.writerows(rows)
 
-    log.info("[履歴] 追記: %d件 (%s)", len(rows), race_date)
-    return len(rows)
+def _history_key(r: dict) -> tuple:
+    return tuple(str(r.get(k, "")) for k in ("date", "venue_num", "race_number", "motor_no", "racer_no", "lane", "place"))
+
+
+def _replace_history_day(race_date: str, rows: list[dict]) -> int:
+    """その日の行を入れ替える（何度動かしても同じ結果。2026-12-03：同じ日の分を二重に書いていた）。
+    手元の行の方が多いとき（結果の API が途中までしか返さない）は入れ替えない。同じ行の重複も取り除く。"""
+    old_rows: list[dict] = []
+    if os.path.exists(MOTOR_HISTORY):
+        with open(MOTOR_HISTORY, "r", encoding="utf-8") as f:
+            old_rows = list(csv.DictReader(f))
+    have = [r for r in old_rows if r.get("date") == race_date]
+    seen: set = set()
+    new_day = []
+    for r in rows:
+        k = _history_key(r)
+        if k not in seen:
+            seen.add(k)
+            new_day.append(r)
+    have_n = len({_history_key(r) for r in have})
+    if have_n >= len(new_day):
+        log.info("[履歴] %s：手元 %d 行 ≥ 今回 %d 行 → 入れ替えない", race_date, have_n, len(new_day))
+        return 0
+    keep = [r for r in old_rows if r.get("date") != race_date] + new_day
+    keep.sort(key=lambda r: (str(r.get("date", "")), int(r.get("venue_num") or 0), int(r.get("race_number") or 0)))
+    tmp = MOTOR_HISTORY + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=MOTOR_HISTORY_FIELDS, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(keep)
+    os.replace(tmp, MOTOR_HISTORY)
+    log.info("[履歴] %s：%d 行 → %d 行に入れ替え", race_date, have_n, len(new_day))
+    return len(new_day) - have_n
 
 
 # ════════════════════════════════════════════════════════════
@@ -1206,9 +1233,15 @@ def main() -> None:
 
     # ── モーター履歴蓄積 ──────────────────────────────────────
     if args.update_history:
-        target_date = args.date or _yesterday_jst()
-        n = update_motor_history(target_date)
-        log.info("[履歴更新] %s: %d件追記", target_date, n)
+        # 指定日（省略時は昨日）から3日分を毎回入れ替える。結果が後から埋まった日も直る（2026-12-03）
+        base = datetime.strptime(args.date or _yesterday_jst(), "%Y%m%d")
+        for back in range(3):
+            target_date = (base - timedelta(days=back)).strftime("%Y%m%d")
+            try:
+                n = update_motor_history(target_date)
+                log.info("[履歴更新] %s: %+d 行", target_date, n)
+            except Exception as e:  # noqa: BLE001
+                log.warning("[履歴更新] %s: 失敗 %s", target_date, e)
 
     # ── ランキング生成 ────────────────────────────────────────
     if args.generate:
