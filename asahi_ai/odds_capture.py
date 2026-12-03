@@ -30,7 +30,11 @@ SNAPSHOTS = (("m10", 10), ("m3", 3))
 TOP_N = 20
 INTERVAL = 3.0
 REFRESH_MIN = 10
-BLOCK_AFTER = 5            # 拒否（403・429）がこの回数続いたら、その日の取得をやめる
+BLOCK_AFTER = 1            # 拒否（403・429）が1回でも出たら、その日の取得をすぐやめる（本人 12/3 20:02「拒否が出たら即座に辞めること」。前は 5回）
+# 全レースの締切3分前の3連単のオッズを、期間を決めて試す（本人 12/3 20:02「試そう」、Project 50）。
+# 印・紙面の無いレースは3連単のページだけ（締切10分前・直前情報・2連単は取らない）。この日を過ぎたら自動で元に戻る。
+ALL_RACES_FROM = dt.date(2026, 12, 4)
+ALL_RACES_UNTIL = dt.date(2027, 1, 3)
 BLOCK_CODES = (403, 429)
 NEWS_BASE = "https://raw.githubusercontent.com/sinrai74/my-app/main/"
 MI_POINT = 25.7   # x_brand_config.MATCH_INDEX_POINTS の危険艇・万舟（同じ値）
@@ -200,19 +204,26 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
     tg = {t["race_id"]: t for t in targets(pred)}
     jobs: dict[tuple, tuple] = {}
 
+    all_races = ALL_RACES_FROM <= day <= ALL_RACES_UNTIL
+
     def merge_news():
         added = 0
+        if all_races:
+            for rid, cl in closed_of.items():
+                tg.setdefault(rid, {"race_id": rid, "closed_at": cl, "flags": ["all"]})
         for rid, flags in news().items():
             if rid not in closed_of:
                 continue
             if rid in tg:
-                tg[rid]["flags"] = sorted(set(tg[rid]["flags"]) | set(flags))
+                tg[rid]["flags"] = sorted((set(tg[rid]["flags"]) - {"all"}) | set(flags))
             else:
                 tg[rid] = {"race_id": rid, "closed_at": closed_of[rid], "flags": sorted(flags)}
                 added += 1
         for t in tg.values():
             closed = dt.datetime.fromisoformat(t["closed_at"]).replace(tzinfo=JST)
             for label, mins in SNAPSHOTS:
+                if t["flags"] == ["all"] and label != "m3":
+                    continue   # 全レースの分は締切3分前だけ
                 jobs.setdefault((t["race_id"], label), (closed - dt.timedelta(minutes=mins), label, t, closed))
         return added
 
@@ -309,7 +320,7 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
         stats["captured"] += rec["capture_status"] == "ok"
         stats["failed"] += rec["capture_status"] != "ok"
         _save_and_push(data, out_of((at, label, t, closed)), rec)
-        if label == "m3" and status not in BLOCK_CODES:   # 直前情報（展示タイム・展示の進入と ST・気象）の原本。解析はあとで手元で行う（Project 21）
+        if label == "m3" and status not in BLOCK_CODES and t["flags"] != ["all"]:   # 直前情報（展示タイム・展示の進入と ST・気象）の原本。解析はあとで手元で行う（Project 21）
             bpath = data / "beforeinfo" / str(day.year) / day.isoformat() / f"{rid}_m3.html.gz"
             if not bpath.exists():
                 sleep(max(0.0, INTERVAL - (time.time() - last)))

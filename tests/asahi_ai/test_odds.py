@@ -343,3 +343,48 @@ class TestPaperCompare(unittest.TestCase):
         self.assertEqual(r["manshuu"]["paper"], {"done": 1, "hit": 1})
         self.assertEqual(r["manshuu"]["model_all"]["hit"], 2)
         self.assertTrue(_same_as_prev({"20261201": paper, "20261130": paper}, ds))
+
+
+class TestAllRaces(unittest.TestCase):
+    @unittest.skipUnless(HAS_BS4, "bs4 が無い")
+    def test_all_races_m3_only_and_stop_on_first_refusal(self):
+        """12/4〜1/3 は全レースの締切3分前の3連単だけを取る（印の無いレースは直前情報・2連単・10分前は取らない）。拒否は1回で止める。"""
+        from tests.asahi_ai.test_odds import page
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "predictions" / "2026" / "2026-12-05.jsonl"
+            p.parent.mkdir(parents=True)
+            rows = []
+            for i in range(30):
+                pw = [0.9 - i * 0.02] + [(0.1 + i * 0.02) / 5] * 5
+                rows.append({"race_id": f"202612050{i % 9 + 1}{i // 9 + 1:02d}", "p_win": pw, "tri": [1 / 120] * 120,
+                             "race_closed_at": f"2026-12-05 {10 + i // 6:02d}:{(i * 7) % 60:02d}:00"})
+            p.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            clock = {"t": dt.datetime(2026, 12, 5, 8, 0, tzinfo=odds_capture.JST)}
+            def now():
+                return clock["t"]
+            def sleep(s):
+                clock["t"] += dt.timedelta(seconds=s)
+            saved = []
+            with mock.patch.object(odds, "fetch_html", return_value=(200, page().encode(), None)), \
+                    mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, pp, r: (saved.append(r) if isinstance(r, dict) else None, pp.parent.mkdir(parents=True, exist_ok=True), pp.write_text("x"))):
+                st = odds_capture.run(Path(tmp), dt.date(2026, 12, 5), 900, sleep=sleep, now=now, news=lambda: {}, paper=None)
+            marked = len(odds_capture.targets(p))
+            self.assertEqual(st["targets"], 30)
+            self.assertEqual(st["planned"], marked * 2 + (30 - marked))
+            self.assertEqual(st.get("beforeinfo", 0), marked)
+            self.assertEqual(st.get("odds2", 0), marked)
+            # 1回目の拒否で止める
+            calls = []
+            def fetch(url):
+                calls.append(url)
+                return 403, None, "HTTP 403"
+        with tempfile.TemporaryDirectory() as tmp2:
+            p2 = Path(tmp2) / "predictions" / "2026" / "2026-12-05.jsonl"
+            p2.parent.mkdir(parents=True)
+            p2.write_text("".join(json.dumps(r) + "\n" for r in rows))
+            clock["t"] = dt.datetime(2026, 12, 5, 8, 0, tzinfo=odds_capture.JST)
+            with mock.patch.object(odds, "fetch_html", side_effect=fetch), \
+                    mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, pp, r: (pp.parent.mkdir(parents=True, exist_ok=True), pp.write_text("x"))):
+                st = odds_capture.run(Path(tmp2), dt.date(2026, 12, 5), 900, sleep=sleep, now=now, news=lambda: {}, paper=None)
+            self.assertTrue(st["blocked"])
+            self.assertEqual(len(calls), 1)
