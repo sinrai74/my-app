@@ -68,9 +68,11 @@ def from_paper(rc: dict, ds: str, racers: dict[str, dict[int, str]] | None = Non
         out[rid] = {"featured": fb, "danger_score": x.get("score"),
                     "rank_index": {str(l): {k: ri[l].get(k) for k in ("top1", "top2", "top3")} for l in sorted(ri)},
                     "tickets": {name: _form(fb, by2[:n2], by3[:n3]) for name, (n2, n3) in RULES.items()}}
-        ai = (x.get("ticket_candidates") or {}).get("no1_top10")
-        if ai:   # 新聞の AI の買い目（1号艇の1着を除く上位10点、12/4 から。Project 50）
-            out[rid]["tickets"]["paper_ai10"] = list(ai)
+        tc = x.get("ticket_candidates") or {}
+        if tc.get("all_top10"):   # 新聞の AI の買い目（上位10点、12/4 から。Project 50）
+            out[rid]["tickets"]["paper_ai10"] = list(tc["all_top10"])
+        if tc.get("no1_top10"):   # 参考：1号艇の1着を除く上位10点
+            out[rid]["tickets"]["paper_ai10_no1"] = list(tc["no1_top10"])
     return out
 
 
@@ -90,7 +92,7 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
     done = completed
     fetched = (rec.get("paper_fetched_at") or "")[:16].replace("T", " ")
     res = {name: {"races": 0, "tickets": 0, "hits": 0, "bet": 0, "pay": 0, "payouts": []}
-           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal", "paper_ai10"]}
+           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal", "paper_ai10", "paper_ai10_no1"]}
     _calib: dict = {}
 
     def calib_for(p):
