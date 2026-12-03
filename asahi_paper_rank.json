@@ -1,0 +1,21 @@
+{
+  "_comment": "今の朝刊（新聞）の2着以内・3着以内の指数だけに使う上書き（2026-12-03、本人の承認。Project 48）。asahi_config.json の lane_rank_scores は荒れ検知（notify_arashi.py）と共有なので書き換えず、x_ranking.py が新聞を作るときだけこの値で上書きする。1着（first_place）・危険度は変えない。値は 2026-07-05〜09-30 の紙面 3,770レースで決め、10/1〜12/1 の 2,794レースで確かめた。",
+  "lane_base_rate": {
+    "1": {"second": 17.4, "third": 8.9},
+    "2": {"second": 24.7, "third": 18.6},
+    "3": {"second": 21.5, "third": 19.8},
+    "4": {"second": 16.4, "third": 19.7},
+    "5": {"second": 12.1, "third": 17.5},
+    "6": {"second": 7.9, "third": 15.5}
+  },
+  "second_place": {
+    "win_rate_weight": 2.5, "local_win_weight": 0.0, "avg_st_weight": 0.0, "motor_weight": 0.0,
+    "course_st_weight": 1.0, "course_perf_weight": 0.0, "ability_trend_weight": 0.0,
+    "f_risk_weight": 0.0, "danger_penalty_weight": 0.0
+  },
+  "third_place": {
+    "win_rate_weight": 1.7, "local_win_weight": 0.33, "avg_st_weight": 0.0, "motor_weight": 0.0,
+    "course_st_weight": 0.0, "course_perf_weight": 0.0, "ability_trend_weight": 0.0,
+    "f_risk_weight": 0.0, "danger_penalty_weight": 0.0
+  }
+}

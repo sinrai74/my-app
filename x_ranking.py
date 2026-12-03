@@ -763,6 +763,34 @@ def calc_awakening(
 # メイン: 全ランキング生成
 # ════════════════════════════════════════════════════════════
 
+
+_PAPER_RANK_CFG = None
+
+
+def _paper_rank_config() -> dict:
+    """asahi_config.json に、新聞だけの2着・3着の上書き（asahi_paper_rank.json）をかぶせた設定。
+    asahi_config.json 自体（荒れ検知と共有）は変えない。上書きが読めなければ元の設定のまま。"""
+    global _PAPER_RANK_CFG
+    if _PAPER_RANK_CFG is not None:
+        return _PAPER_RANK_CFG
+    import copy
+    from x_asahi_scoring import load_asahi_config
+    cfg = copy.deepcopy(load_asahi_config())
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asahi_paper_rank.json"),
+                  encoding="utf-8") as f:
+            ov = json.load(f)
+        lrs = cfg["lane_rank_scores"]
+        for lane, v in ov.get("lane_base_rate", {}).items():
+            lrs["lane_base_rate"].setdefault(lane, {}).update(v)
+        for k in ("second_place", "third_place"):
+            lrs[k].update(ov.get(k, {}))
+        log.info("[新聞の指数] 2着・3着は asahi_paper_rank.json の上書きを使う")
+    except Exception as e:  # noqa: BLE001
+        log.warning("[新聞の指数] 上書きを読めない（元の設定のまま）: %s", e)
+    _PAPER_RANK_CFG = cfg
+    return cfg
+
 def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     """全4ランキングを生成して辞書で返す"""
     if not race_date:
@@ -854,8 +882,10 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
             # 【復元】x_asahi_scoring.calc_rank_index_v2/select_featured_boats
             # は既に存在していたが、x_ranking.py側でimport・呼び出しされて
             # いなかったため、danger_listに一切反映されていなかった。
-            rank_index = calc_rank_index_v2(boats)
-            featured_boats = select_featured_boats(boats, rank_index, d_score)
+            # 【2026-12-03】新聞の2着・3着の指数は新聞だけの上書き（asahi_paper_rank.json、Project 48）
+            paper_cfg = _paper_rank_config()
+            rank_index = calc_rank_index_v2(boats, config=paper_cfg)
+            featured_boats = select_featured_boats(boats, rank_index, d_score, config=paper_cfg)
 
             danger_list.append({
                 "venue":        venue_name,
