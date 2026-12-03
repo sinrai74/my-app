@@ -217,8 +217,12 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
         if not pending:
             break
         at, label, t, closed = pending[0]
-        # 区切りの時刻より後に予定された取得は、待たずに次の実行へ回す（長く待つと実行の時間の上限を超えるため）
+        # 区切りの時刻より後に予定された取得は、区切りの時刻まで待ってから次の実行へ回す（実行の時間の上限は超えない）。
+        # 待たずに回すと、夜中に起動されたときに起動→すぐ終了を何十回も繰り返す（12/3 に約119回、Project 42）。
         if max(at, now()) > limit:
+            if now() < limit:
+                sleep(min((limit - now()).total_seconds(), REFRESH_MIN * 60))
+                continue
             stats["remaining"] = len(pending)
             break
         wait = (at - now()).total_seconds()

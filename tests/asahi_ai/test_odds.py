@@ -143,15 +143,23 @@ class TestCapture(unittest.TestCase):
             self.assertEqual(len({(r["race_id"], r["snapshot"]) for r in saved}), 12)
 
     @unittest.skipUnless(HAS_BS4, "bs4 が無い")
-    def test_long_wait_beyond_limit_is_not_slept(self):
-        """朝早くに起動して最初の取得が区切りより後なら、待たずに次の実行へ回す。"""
+    def test_long_wait_beyond_limit_sleeps_until_limit(self):
+        """夜中に起動して最初の取得が区切りより後なら、区切りの時刻まで待ってから次の実行へ回す（すぐ終わって起動を繰り返さない）。"""
         with tempfile.TemporaryDirectory() as tmp:
-            self._pred(tmp, n=6)
-            clock = {"t": dt.datetime(2026, 11, 24, 3, 0, tzinfo=odds_capture.JST)}
-            slept = []
-            st = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 330, sleep=slept.append, now=lambda: clock["t"], news=lambda: {})
+            self._pred(tmp, n=6)   # 取得の予定は 09:50〜
+            clock = {"t": dt.datetime(2026, 11, 24, 2, 0, tzinfo=odds_capture.JST)}
+            def sleep(s):
+                clock["t"] += dt.timedelta(seconds=s)
+            st = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 330, sleep=sleep, now=lambda: clock["t"], news=lambda: {})
             self.assertEqual(st["remaining"], 12)
-            self.assertEqual(slept, [])
+            self.assertEqual(st["captured"], 0)
+            self.assertEqual(clock["t"], dt.datetime(2026, 11, 24, 7, 30, tzinfo=odds_capture.JST))   # 区切り（2:00＋330分）まで待った
+            # 次の実行（7:30 起動、区切り 13:00）で全部取れる
+            with mock.patch.object(odds, "fetch_html", return_value=(200, page().encode(), None)), \
+                    mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, p, r: (p.parent.mkdir(parents=True, exist_ok=True), p.write_text("x"))):
+                st2 = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 330, sleep=sleep, now=lambda: clock["t"], news=lambda: {})
+            self.assertEqual(st2["remaining"], 0)
+            self.assertEqual(st2["captured"], 12)
 
     def test_news_races(self):
         rc = {"date": "20261124",
