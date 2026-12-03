@@ -723,9 +723,13 @@ def send_verification(
     )
 
     if dry_run:
+        # 公開のリポジトリのログに新しいモデルの数字を出さない（Project 49）
+        shown = body.split("━━ 新しいモデルが選んでいたら")[0]
+        if shown != body:
+            shown += "（新しいモデルとの比較：メールには入る。ログには出さない）\n"
         print("=" * 60)
         print(f"[DRY RUN] 件名: {subject}")
-        print(body)
+        print(shown)
         print("=" * 60)
         return True
 
@@ -828,12 +832,19 @@ def send_paper_check(date_str: str, dry_run: bool = False) -> bool:
     """新聞の答え合わせ（x_paper_check）をメールで送る。【2026-12-03】AI成績の本体をこれに切り替えた。"""
     import x_paper_check
     res = x_paper_check.run_check(date_str)
+    if res.get("status") == "ok":
+        res["model_compare"] = x_paper_check.fetch_model_compare(date_str)
+        log.info("[答え合わせ] 新しいモデルとの比較: %s", "あり" if res["model_compare"] else "なし")
     subject, body = x_paper_check.format_report(res)
     log.info("[答え合わせ] %s status=%s", date_str, res.get("status"))
     if dry_run:
+        # 公開のリポジトリのログに新しいモデルの数字を出さない（Project 49）
+        shown = body.split("━━ 新しいモデルが選んでいたら")[0]
+        if shown != body:
+            shown += "（新しいモデルとの比較：メールには入る。ログには出さない）\n"
         print("=" * 60)
         print(f"[DRY RUN] 件名: {subject}")
-        print(body)
+        print(shown)
         print("=" * 60)
         return True
     gmail_address = os.getenv("GMAIL_ADDRESS", "")

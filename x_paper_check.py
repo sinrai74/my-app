@@ -230,6 +230,23 @@ def _prev_day(ymd: str) -> str:
     return f"{d:%Y%m%d}"
 
 
+def fetch_model_compare(ymd: str) -> Optional[dict]:
+    """新しいモデルとの比較（非公開のデータの scores_paper/、件数だけ）。鍵が無い・まだ無いときは None。
+    公開のログに中身を出さないため、ここでは何も表示しない。"""
+    token = os.getenv("ASAHI_DATA_TOKEN", "")
+    if not token:
+        return None
+    url = (f"https://api.github.com/repos/sinrai74/asahi-ai-data/contents/scores_paper/"
+           f"{ymd[:4]}/{ymd[:4]}-{ymd[4:6]}-{ymd[6:8]}.json")
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+                                               "Accept": "application/vnd.github.raw+json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def run_check(ymd: str, stats_path: str = DAILY_STATS_JSON, opener=None) -> dict:
     paper = load_paper(ymd, stats_path)
     prev = load_paper(_prev_day(ymd), stats_path)
@@ -291,6 +308,21 @@ def format_report(res: dict) -> tuple[str, str]:
     skipped = da["no_result"] + ma["no_result"]
     if skipped:
         lines += ["", f"※ 中止・不成立などで結果の無いレースは数えていません（危険{da['no_result']}・万舟{ma['no_result']}）"]
+    mc = res.get("model_compare")
+    if mc and mc.get("status") == "ok":
+        def _f(x):
+            return f"{x['hit']}/{x['done']}"
+        cu = mc.get("cumulative") or {}
+        lines += ["", "━━ 新しいモデルが選んでいたら（上位10件） ━━"]
+        for key, label in (("danger", "危険な1号艇"), ("manshuu", "万舟警報")):
+            d, c = mc.get(key) or {}, cu.get(key) or {}
+            if not d:
+                continue
+            lines.append(f"{label}: 新聞 {_f(d['paper'])}　同じ候補から {_f(d['model_same'])}　全レースから {_f(d['model_all'])}")
+            if c:
+                lines.append(f"　{cu.get('days', 0)}日の合計: 新聞 {_pct(_rate(c['paper']['hit'], c['paper']['done']))}"
+                             f"　同じ候補から {_pct(_rate(c['model_same']['hit'], c['model_same']['done']))}"
+                             f"　全レースから {_pct(_rate(c['model_all']['hit'], c['model_all']['done']))}")
     lines += ["", "公式の確定結果（K ファイル）で照らしています。"]
     subject = (f"📊 [{dd}] AI成績 危険1号艇 {dt['hit']}/{dt['done']} "
                f"万舟 {mt['hit']}/{mt['done']}")

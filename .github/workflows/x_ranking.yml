@@ -317,6 +317,7 @@ jobs:
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASS: ${{ secrets.GMAIL_APP_PASS }}
+          ASAHI_DATA_TOKEN: ${{ secrets.ASAHI_DATA_TOKEN }}   # 新しいモデルとの比較（件数だけ）を読む（Project 49）
         run: |
           DATE_ARG=""
           [ -n "${{ github.event.inputs.date }}" ] && DATE_ARG="--date ${{ github.event.inputs.date }}"
