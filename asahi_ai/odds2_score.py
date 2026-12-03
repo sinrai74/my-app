@@ -93,6 +93,27 @@ def score(data_dir: Path, d: dt.date, payouts: list[dict], completed: set[str], 
             acc["ll_model"] = round(acc["ll_model"] / acc["races"], 4)
             acc["ll_market"] = round(acc["ll_market"] / acc["races"], 4)
         rec[f"tri_vs_market_{name}"] = acc
+    # 事前登録 R7（12/3、Project 44）：締切3分前の市場が1号艇を弱く見るレース（1-○-○ の市場の確率 ≤ 0.30）で、
+    # 1号艇の1着（1-○-○ の20点を市場の比で分ける。100円＝1レース）を買う。モデルは使わない。
+    l1keys = [k for k in keys3 if k.startswith("1-")]
+    band = {"le30": {"races": 0, "hits": 0, "pay": 0}, "gt30": {"races": 0, "hits": 0, "pay": 0}}
+    for rid, o3 in tri_odds.items():
+        hit = next(iter(pay_tri.get(rid, {})), None)
+        if rid not in completed or hit is None or len(pay_tri[rid]) != 1:
+            continue
+        inv = {k: 1.0 / o3[k] for k in keys3 if o3.get(k)}
+        if len(inv) < 110:
+            continue
+        p1 = sum(inv.get(k, 0.0) for k in l1keys) / sum(inv.values())
+        legs = {k: inv[k] for k in l1keys if k in inv}
+        slot = band["le30" if p1 <= 0.30 else "gt30"]
+        slot["races"] += 1
+        if hit in legs:
+            slot["hits"] += 1
+            slot["pay"] += round(100 * legs[hit] / sum(legs.values()) * pay_tri[rid][hit] / 100)
+    for v in band.values():
+        v["roi"] = round(v["pay"] / (100 * v["races"]), 4) if v["races"] else None
+    rec["r7_lane1_back"] = band
     for name, preds in (("morning", morning), ("pre", pre)):
         m = _empty()
         for rid, pg in pages.items():
