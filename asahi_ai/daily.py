@@ -256,6 +256,18 @@ def b_to_tables(b, d: dt.date) -> tuple[pd.DataFrame, pd.DataFrame, list[dict]]:
     return pd.DataFrame(races), entries, issues
 
 
+MODEL_STALE_DAYS = 9   # 週1回の学習なので、9日を超えたら学習の失敗・未実行を疑う
+
+
+def model_age_days(data_dir: Path, today: dt.date) -> int | None:
+    """lag1 のモデルを作った日から何日たったか（無ければ None）。"""
+    try:
+        meta = json.loads((data_dir / "models" / "lag1" / "meta.json").read_text(encoding="utf-8"))
+        return (today - dt.datetime.fromisoformat(meta["created_at"]).date()).days
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     started = now_jst()
     out_pred = data_dir / "predictions" / str(d.year) / f"{d.isoformat()}.jsonl"
@@ -529,6 +541,11 @@ def main(argv=None) -> int:
     elif a.cmd == "morning":
         d = dt.date.fromisoformat(a.date) if a.date else today
         r = run_morning(data, d, Path(a.cache) if a.cache else None)
+        age = model_age_days(data, today)
+        r = {"model_age_days": age, **r}
+        if age is None or age > MODEL_STALE_DAYS:
+            # 週1回の学習（月曜）が失敗・未実行のまま古いモデルで予測している（独立の点検 12/3、Project 46 A の軽）
+            print(f"::warning::MODEL_STALE モデルが {age} 日前のまま（学習が失敗・未実行の可能性）", flush=True)
         print("MORNING " + json.dumps(r, ensure_ascii=False, default=str), flush=True)
         return 0 if r["status"] in ("ok", "already_done", "no_program") else 2
     elif a.cmd == "score":

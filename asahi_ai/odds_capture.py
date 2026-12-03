@@ -36,6 +36,17 @@ NEWS_BASE = "https://raw.githubusercontent.com/sinrai74/my-app/main/"
 MI_POINT = 25.7   # x_brand_config.MATCH_INDEX_POINTS の危険艇・万舟（同じ値）
 
 
+
+def source_age_min(text: str | None, captured_at: str) -> int | None:
+    """ページの「オッズ更新時間 HH:MM」が取得の何分前か（独立の点検 12/3 の A6）。10分を超えたら更新の止まったページを疑う。
+    「締切時オッズ」・時刻の無いページは None。12/2 までで 547件中 1件だけ 10分を超えた。"""
+    import re
+    m = re.search(r"(\d{1,2}):(\d{2})", text or "")
+    if not m:
+        return None
+    cap = int(captured_at[11:13]) * 60 + int(captured_at[14:16])
+    return (cap - (int(m.group(1)) * 60 + int(m.group(2)))) % (24 * 60)
+
 def _fetch_json(name: str):
     import urllib.request
     try:
@@ -287,6 +298,7 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
                "html_sha256": hashlib.sha256(html).hexdigest() if html else None,
                "source_updated_text": odds.page_update_text(html) if html else None,
                "odds": None, "n_odds": 0, "capture_status": "fetch_failed"}
+        rec["source_age_min"] = source_age_min(rec["source_updated_text"], captured_at)
         if html:
             try:
                 o = odds.parse_trifecta(html)

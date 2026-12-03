@@ -277,3 +277,24 @@ class TestCapture(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAgeChecks(unittest.TestCase):
+    def test_source_age_min(self):
+        from asahi_ai.odds_capture import source_age_min
+        self.assertEqual(source_age_min("オッズ更新時間 11:12", "2026-12-02T11:28:00+09:00"), 16)
+        self.assertEqual(source_age_min("オッズ更新時間 23:59", "2026-12-03T00:01:00+09:00"), 2)
+        self.assertIsNone(source_age_min("締切時オッズ", "2026-12-02T11:28:00+09:00"))
+
+    def test_model_age_days(self):
+        import datetime as dt
+        import json
+        import tempfile
+        from pathlib import Path
+        from asahi_ai.daily import model_age_days
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(model_age_days(Path(d), dt.date(2026, 12, 3)))
+            p = Path(d) / "models" / "lag1"
+            p.mkdir(parents=True)
+            (p / "meta.json").write_text(json.dumps({"created_at": "2026-11-23T03:40:00+09:00"}))
+            self.assertEqual(model_age_days(Path(d), dt.date(2026, 12, 3)), 10)

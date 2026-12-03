@@ -11,6 +11,9 @@ on:
       date:
         description: "対象の日（YYYY-MM-DD。空なら今日）"
         default: ""
+      code_ref:
+        description: "使うコードの commit（空ならこのブランチの最新）。毎朝の予測の CODE_REF に合わせる（Project 46 A8）"
+        default: ""
 
 permissions:
   contents: read
@@ -27,11 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.code_ref || github.sha }}
           persist-credentials: false
           sparse-checkout: |
             asahi_ai
             lzh_extract.py
           sparse-checkout-cone-mode: false
+      - name: Code commit
+        run: |
+          echo "code_commit=$(git rev-parse HEAD)" | tee -a "$GITHUB_ENV"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: {python-version: "3.11.9"}
       # 直前の予測（--pre）に pandas・lightgbm などが要る（Project 23・29）
@@ -72,7 +79,7 @@ jobs:
             echo "記録がすぐに落ちた → 起動のくり返しを避けるため、続きは起動しない"; exit 1
           fi
           if [ "$R" != "0" ]; then
-            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f date="$date"
+            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f date="$date" -f code_ref="$code_commit"
           fi
       - name: Remove clone
         if: always()
