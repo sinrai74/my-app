@@ -298,3 +298,27 @@ class TestAgeChecks(unittest.TestCase):
             p.mkdir(parents=True)
             (p / "meta.json").write_text(json.dumps({"created_at": "2026-11-23T03:40:00+09:00"}))
             self.assertEqual(model_age_days(Path(d), dt.date(2026, 12, 3)), 10)
+
+
+class TestRescore(unittest.TestCase):
+    def test_hold_and_release(self):
+        import datetime as dt
+        import json
+        import tempfile
+        from pathlib import Path
+        from asahi_ai.daily import _hold_scores, _release_scores
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            for name in ("scores", "scores_pre"):
+                f = base / name / "2026" / "2026-12-01.json"
+                f.parent.mkdir(parents=True)
+                f.write_text(json.dumps({"v": name}))
+            held = _hold_scores(base, dt.date(2026, 12, 1))
+            self.assertEqual(len(held), 2)
+            (base / "scores" / "2026" / "2026-12-01.json").write_text(json.dumps({"v": "new"}))   # 新しい採点ができた
+            _release_scores(held)
+            new = json.loads((base / "scores" / "2026" / "2026-12-01.json").read_text())
+            self.assertEqual((new["v"], new["replaced"]["previous"]["v"]), ("new", "scores"))
+            kept = json.loads((base / "scores_pre" / "2026" / "2026-12-01.json").read_text())
+            self.assertEqual(kept, {"v": "scores_pre"})   # できなければ元に戻す
+            self.assertFalse(list(base.rglob("*.held")))

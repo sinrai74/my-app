@@ -515,6 +515,36 @@ def score_tickets_day(data_dir: Path, d: dt.date) -> dict | None:
     return tickets.score(data_dir, d, list(t.payouts), completed, preds)
 
 
+SCORE_DIRS = ("scores", "scores_pre", "scores_tickets", "scores_odds2")
+
+
+def _hold_scores(data_dir: Path, d: dt.date) -> list[tuple[Path, Path]]:
+    """やり直す日の採点を一時的に .held に退ける（採点は「済んだ日は何もしない」ため）。"""
+    out = []
+    for name in SCORE_DIRS:
+        f = data_dir / name / str(d.year) / f"{d.isoformat()}.json"
+        if f.exists():
+            h = f.with_suffix(".json.held")
+            f.rename(h)
+            out.append((f, h))
+    return out
+
+
+def _release_scores(held: list[tuple[Path, Path]]) -> None:
+    """新しい採点ができたら、前の採点を replaced に入れる。できなければ前の採点を元に戻す。"""
+    for f, h in held:
+        old = h.read_text(encoding="utf-8")
+        if f.exists():
+            rec = json.loads(f.read_text(encoding="utf-8"))
+            rec["replaced"] = {"at": now_jst().isoformat(timespec="seconds"), "previous": json.loads(old)}
+            f.write_text(json.dumps(rec, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+            h.unlink()
+            print(f"RESCORED {f}", flush=True)
+        else:
+            h.rename(f)
+            print(f"RESCORE_KEPT_OLD {f}", flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="asahi_ai.daily")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -532,6 +562,8 @@ def main(argv=None) -> int:
     sc.add_argument("--data", required=True)
     sc.add_argument("--fetch-missing", action="store_true",
                     help="採点がまだの日（今日より前）の B/K が無ければ取りに行く（夜の実行が飛んだときの取り戻し）")
+    sc.add_argument("--rescore", action="append", default=[], metavar="YYYY-MM-DD",
+                    help="この日の採点をやり直す（手で使う。前の採点は新しい採点の replaced に残す。独立の点検 12/3 の A7）")
     a = ap.parse_args(argv)
     data = Path(a.data)
     today = now_jst().date()
@@ -549,6 +581,7 @@ def main(argv=None) -> int:
         print("MORNING " + json.dumps(r, ensure_ascii=False, default=str), flush=True)
         return 0 if r["status"] in ("ok", "already_done", "no_program") else 2
     elif a.cmd == "score":
+        held = {d: _hold_scores(data, dt.date.fromisoformat(d)) for d in a.rescore}
         for p in sorted((data / "predictions").rglob("*.jsonl")):
             day = dt.date.fromisoformat(p.stem)
             if a.fetch_missing and day < today and not (data / "scores" / str(day.year) / f"{p.stem}.json").exists():
@@ -583,6 +616,8 @@ def main(argv=None) -> int:
                 print("SCORE " + json.dumps({k: v for k, v in r.items() if k != "program_vs_b"} |
                                             {"program_vs_b_diff": r["program_vs_b"]["diff"]}, ensure_ascii=False,
                                             default=str), flush=True)
+        for d, h in held.items():
+            _release_scores(h)
     return 0
 
 
