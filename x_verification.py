@@ -763,64 +763,51 @@ def send_verification(
 
 def get_yesterday_summary() -> dict:
     """
-    前日の実績サマリーを辞書で返す。
-    x_post.py の朝投稿（危険な1号艇）に「昨日の答え合わせ」として埋め込む。
-    hit_record.csv がない・前日データがない場合は空辞書を返す。
+    前日の新聞の答え合わせ（x_paper_check、公式 K で照らす）を、朝の投稿の「昨日の答え合わせ」用の辞書で返す。
+    【2026-12-03】hit_record.csv（荒れ検知の記録。保存されておらず 0件が続いた）から、新聞の答え合わせに切り替えた。
+    答え合わせができない日は空辞書。
     """
     yesterday = (datetime.now(JST) - timedelta(days=1)).strftime("%Y%m%d")
-    records   = load_today_records(yesterday)
-    if not records:
+    try:
+        import x_paper_check
+        res = x_paper_check.run_check(yesterday)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[答え合わせ] 失敗: %s", e)
         return {}
-    agg = aggregate(records)
-    if agg["total_notified"] == 0:
+    if res.get("status") != "ok" or not res["danger_top10"]["done"]:
         return {}
-
-    # 外れたレース（hit=0 かつ pred_combo あり）
-    notified = [r for r in records if r.get("pred_combo", "")]
-    missed   = [r for r in notified if _safe_int(r.get("hit")) == 0]
-    missed_summary = []
-    for r in missed[:3]:   # 最大3件
-        missed_summary.append(f"{r.get('venue','')}{r.get('race','')}R"
-                               f"（結果{r.get('result_combo','-')}）")
-
-    date_disp = f"{yesterday[4:6]}/{yesterday[6:8]}"
+    dt, da, mt = res["danger_top10"], res["danger_all"], res["manshuu_top10"]
     return {
-        "date":           yesterday,
-        "date_disp":      date_disp,
-        "total_notified": agg["total_notified"],
-        "total_hit":      agg["total_hit"],
-        "hit_rate":       agg["hit_rate"],
-        "boat1_flew":     agg["boat1_flew"],
-        "boat1_total":    agg["boat1_total"],
-        "boat1_flew_rate":agg["boat1_flew_rate"],
-        "profit":         agg["total_profit"],
-        "roi":            agg["roi"],
-        "manshuu_count":  agg["manshuu_count"],
-        "missed_summary": missed_summary,
+        "date":            yesterday,
+        "date_disp":       res["date_disp"],
+        "boat1_flew":      dt["hit"],
+        "boat1_total":     dt["done"],
+        "boat1_flew_rate": dt["rate"] or 0.0,
+        "danger_all":      da,
+        "manshuu_count":   mt["hit"],
+        "manshuu_total":   mt["done"],
+        "missed_summary":  [],
     }
 
 
 def format_yesterday_oneliner(summary: dict) -> str:
     """
-    朝投稿に差し込む「昨日の答え合わせ」1〜3行テキストを返す。
+    朝投稿に差し込む「昨日の答え合わせ」（新聞の答え合わせ）。
     例:
-      📌 昨日(06/27)の答え合わせ
-      危険艇 10件中7件がイン逃げ失敗（70%）
-      詳しい結果は21時のAIレポートで公開します📊
+      📌 昨日(12/01)の答え合わせ
+      危険な1号艇 上位10件中7件で1号艇が1着を外す（70%）
+      万舟警報 上位10件中3件で万舟
     """
     if not summary:
         return ""
-    flew  = summary["boat1_flew"]
-    total = summary["boat1_total"]
-    rate  = summary["boat1_flew_rate"]
-    date  = summary["date_disp"]
     lines = [
-        f"📌 昨日({date})の答え合わせ",
-        f"危険艇 {total}件中{flew}件がイン逃げ失敗（{rate:.0f}%）",
+        f"📌 昨日({summary['date_disp']})の答え合わせ",
+        f"危険な1号艇 上位{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が1着を外す"
+        f"（{summary['boat1_flew_rate']:.0f}%）",
     ]
-    if summary["manshuu_count"] > 0:
-        lines.append(f"万舟も{summary['manshuu_count']}件発生！")
-    lines.append("詳しい結果は21時のAIレポートで公開します📊")
+    if summary.get("manshuu_total"):
+        lines.append(f"万舟警報 上位{summary['manshuu_total']}件中{summary['manshuu_count']}件で万舟")
+    lines.append("詳しくはAI成績のメールで📊")
     return "\n".join(lines)
 
 
@@ -837,6 +824,40 @@ def format_missed_detail(summary: dict) -> str:
     return "\n".join(lines)
 
 
+def send_paper_check(date_str: str, dry_run: bool = False) -> bool:
+    """新聞の答え合わせ（x_paper_check）をメールで送る。【2026-12-03】AI成績の本体をこれに切り替えた。"""
+    import x_paper_check
+    res = x_paper_check.run_check(date_str)
+    subject, body = x_paper_check.format_report(res)
+    log.info("[答え合わせ] %s status=%s", date_str, res.get("status"))
+    if dry_run:
+        print("=" * 60)
+        print(f"[DRY RUN] 件名: {subject}")
+        print(body)
+        print("=" * 60)
+        return True
+    gmail_address = os.getenv("GMAIL_ADDRESS", "")
+    app_password  = os.getenv("GMAIL_APP_PASS", "")
+    if not gmail_address or not app_password:
+        log.error("GMAIL_ADDRESS / GMAIL_APP_PASS が未設定")
+        return False
+    msg = MIMEMultipart()
+    msg["Subject"] = subject
+    msg["From"]    = gmail_address
+    msg["To"]      = MAIL_TO
+    msg.attach(MIMEText(body, "plain", "utf-8"))
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587) as smtp:
+            smtp.ehlo(); smtp.starttls()
+            smtp.login(gmail_address, app_password)
+            smtp.sendmail(gmail_address, MAIL_TO, msg.as_string())
+        log.info("[送信] 成功: %s", subject)
+        return True
+    except smtplib.SMTPException as e:
+        log.error("[送信] 失敗: %s", e)
+        return False
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -844,22 +865,15 @@ def main() -> None:
         stream=sys.stdout,
     )
 
-    parser = argparse.ArgumentParser(description="AI予測 検証レポート送信")
-    parser.add_argument("--date",    help="対象日 YYYYMMDD（省略時は今日）")
+    parser = argparse.ArgumentParser(description="AI成績（新聞の答え合わせ）送信")
+    parser.add_argument("--date",    help="対象日 YYYYMMDD（省略時は前日）")
     parser.add_argument("--dry-run", action="store_true", help="送信せず表示のみ")
     args = parser.parse_args()
 
     date_str = args.date or _yesterday_jst()
-    records  = load_today_records(date_str)
-    agg      = aggregate(records)
-
-    log.info(
-        "[集計] 通知%d件 的中%d件 損益%+d円 万舟%d件",
-        agg["total_notified"], agg["total_hit"],
-        agg["total_profit"],   agg["manshuu_count"],
-    )
-
-    ok = send_verification(agg, date_str, dry_run=args.dry_run, records=records)
+    # 【2026-12-03】hit_record.csv の集計（荒れ検知の記録。保存されず 0/0件が続いた）はやめ、
+    # 新聞の答え合わせを送る。旧集計の関数（aggregate など）は x_results_page 等から使われるので残す。
+    ok = send_paper_check(date_str, dry_run=args.dry_run)
     sys.exit(0 if ok else 1)
 
 

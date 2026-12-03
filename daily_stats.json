@@ -59765,7 +59765,8 @@
         "race": 4,
         "match_index": 51.4
       }
-    ]
+    ],
+    "invalid": "12/2 の新聞は前の日（12/1）の出走表で作られていた（BoatraceOpenAPI の today.json が古いままだった）"
   },
   "20261203": {
     "danger": {

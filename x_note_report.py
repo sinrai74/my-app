@@ -1395,15 +1395,14 @@ def generate_html(data: dict, output_path: str) -> None:
         from x_verification import get_yesterday_summary
         yday = get_yesterday_summary()
         if yday:
-            profit = yday.get("profit", 0)
-            p_mark = "✅ 利益" if profit >= 0 else "❌ 損失"
+            # 【2026-12-03】新聞の答え合わせ（公式 K で照らす）に切り替え。損益は持たない
             yesterday_block = f"""
 <section id="yesterday">
-  <h2>📊 昨日のAI成績</h2>
+  <h2>📊 昨日のAI成績（新聞の答え合わせ）</h2>
   <div class="yday-grid">
-    <div class="yc"><div class="yn">{yday.get('total_notified',0)}</div><div class="yl">通知レース</div></div>
+    <div class="yc"><div class="yn">{yday.get('boat1_flew',0)}/{yday.get('boat1_total',0)}</div><div class="yl">危険な1号艇（上位）で1号艇が1着を外す</div></div>
     <div class="yc"><div class="yn">{yday.get('boat1_flew_rate',0):.0f}%</div><div class="yl">イン逃げ失敗率</div></div>
-    <div class="yc"><div class="yn">{p_mark}<br>{profit:+,}円</div><div class="yl">損益</div></div>
+    <div class="yc"><div class="yn">{yday.get('manshuu_count',0)}/{yday.get('manshuu_total',0)}</div><div class="yl">万舟警報（上位）で万舟</div></div>
   </div>
 </section>"""
     except Exception:
@@ -2587,6 +2586,10 @@ def _save_daily_stats(data: dict, date_str: str) -> None:
     def _race_key(item: dict) -> dict:
         return {"venue_num": item.get("venue_num", 0), "race": item.get("race", 0)}
 
+    def _motor_key(item: dict) -> dict:
+        return {"venue_num": item.get("venue_num", 0), "motor_no": item.get("motor_no", 0),
+                "races": list(item.get("races_today", []) or [])}
+
     # venue名 → venue_num の逆引きマップ（危険艇・万舟のエントリから作る）
     venue_num_map: dict[str, int] = {}
     for item in all_danger + all_manshuu:
@@ -2622,6 +2625,9 @@ def _save_daily_stats(data: dict, date_str: str) -> None:
             "top10": [_race_key(u) for u in all_manshuu[:10]],
         },
         "ranking": ranking_top10,
+        # 激走・覚醒モーター（AI成績＝新聞の答え合わせで、3着以内に来たかを照らす。2026-12-03 追加）
+        "hot_motor": [_motor_key(m) for m in data.get("hot_motor", [])],
+        "awakening_motor": [_motor_key(m) for m in data.get("awakening_motor", [])],
     }
 
     daily_stats_file = "daily_stats.json"

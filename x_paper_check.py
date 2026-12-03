@@ -1,0 +1,297 @@
+"""
+x_paper_check.py — 新聞（今の朝刊）の答え合わせ（2026-12-03 追加）
+
+AI成績は、もともと荒れ検知（notify_arashi.py）が通知したレースの記録 hit_record.csv を数えるものだったが、
+その記録が保存されておらず 10月から「0/0件」が続いていた。本人の判断（12/3「おすすめで」＝案A）により、
+新聞に載せたものを公式の確定結果（K ファイル）で照らす形に作り直した。荒れ検知・Release には頼らない。
+
+照らすもの（前の日の新聞）：
+  - 危険な1号艇：載せたレースで 1号艇が 1着を外したか（全掲載と上位10件）
+  - 万舟警報：載せたレースで 3連単の払戻が 1万円を超えたか（全掲載と上位10件）
+  - 激走・覚醒モーター：載せたモーターが、その日の出走で 3着以内に来たか
+比べる目安として、その日の全レースでの率（1号艇が負けた率・万舟の率）と、3着以内の目安 50% を添える。
+
+新聞の中身は daily_stats.json（新聞を作るときに x_note_report.py が保存する）から読む。
+日付の項目に "invalid" があれば（前の日の出走表で作られた日など）答え合わせはしない。
+公式 K ファイルは1日1ファイルを1回だけ取り、同じ実行の中では手元に置いて使い回す。
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import tempfile
+import urllib.request
+from datetime import date as _date
+from typing import Callable, Optional
+
+from x_brand_config import SUCCESS_PAYOUT_THRESHOLDS
+
+log = logging.getLogger(__name__)
+
+DAILY_STATS_JSON = "daily_stats.json"
+K_URL = "http://www1.mbrace.or.jp/od2/K/{ym}/k{ymd}.lzh"
+UA = "Mozilla/5.0 (compatible; x-ranking/1)"
+K_CACHE_DIR = os.path.join(tempfile.gettempdir(), "x_paper_check_k")
+MANSHUU_PAYOUT = SUCCESS_PAYOUT_THRESHOLDS["manshuu"]
+
+_ZH = str.maketrans("０１２３４５６７８９－", "0123456789-")
+_RE_TRI = re.compile(r"\s+(\d{1,2})R\s+(\d-\d-\d)\s+(\d+)")
+
+
+# ── 公式 K ファイル ───────────────────────────────────────
+
+def fetch_k_text(ymd: str, opener: Optional[Callable[[str], bytes]] = None) -> Optional[bytes]:
+    """K ファイルの本文（cp932 のバイト列）。手元にあればそれを使う。取れなければ None。"""
+    path = os.path.join(K_CACHE_DIR, f"K{ymd}.TXT")
+    if os.path.exists(path):
+        with open(path, "rb") as f:
+            return f.read()
+    import lzh_extract
+    d = _date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:8]))
+    url = K_URL.format(ym=f"{d:%Y%m}", ymd=f"{d:%y%m%d}")
+    try:
+        if opener is None:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = r.read()
+        else:
+            body = opener(url)
+        files = lzh_extract.extract_all(body)
+        txt = next(v for k, v in files.items() if k.upper().endswith(".TXT"))
+    except Exception as e:  # noqa: BLE001
+        log.warning("[答え合わせ] K ファイルを取れない（%s）: %s", url, e)
+        return None
+    os.makedirs(K_CACHE_DIR, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(txt)
+    return txt
+
+
+def parse_k_results(txt: bytes, ymd: str) -> dict:
+    """K ファイル → {"races": {(場, R): {"winner": 艇番, "payout": 3連単の払戻 or None}},
+                     "motors": {(場, モーター番号): [(R, 着順 or None), ...]}}
+    開催日の見出しが ymd と違う場のブロックは捨てる。"""
+    from x_kfile_race_parser import parse_k_race_file
+    want = (int(ymd[:4]), int(ymd[4:6]), int(ymd[6:8]))
+    text = txt.decode("cp932", errors="replace")
+
+    # 場ごとの開催日を確かめる
+    ok_venues: set[int] = set()
+    venue = None
+    for line in text.split("\r\n"):
+        s = line.strip()
+        m = re.fullmatch(r"(\d{2})KBGN", s)
+        if m:
+            venue = int(m.group(1))
+            continue
+        if re.fullmatch(r"\d{2}KEND", s):
+            venue = None
+            continue
+        if venue is not None and venue not in ok_venues:
+            md = re.search(r"(\d{4})/\s*(\d{1,2})/\s*(\d{1,2})", line.translate(_ZH))
+            if md and tuple(int(x) for x in md.groups()) == want:
+                ok_venues.add(venue)
+
+    races: dict = {}
+    venue = None
+    for line in text.split("\r\n"):
+        s = line.strip()
+        m = re.fullmatch(r"(\d{2})KBGN", s)
+        if m:
+            venue = int(m.group(1))
+            continue
+        if re.fullmatch(r"\d{2}KEND", s):
+            venue = None
+            continue
+        if venue is None or venue not in ok_venues:
+            continue
+        m2 = _RE_TRI.match(line.translate(_ZH))
+        if m2 and (venue, int(m2.group(1))) not in races:
+            races[(venue, int(m2.group(1)))] = {"winner": None, "payout": int(m2.group(3))}
+
+    motors: dict = {}
+    with tempfile.NamedTemporaryFile(suffix=".TXT", delete=False) as tf:
+        tf.write(txt)
+        tmp = tf.name
+    try:
+        rows = parse_k_race_file(tmp)
+    finally:
+        os.unlink(tmp)
+    for r in rows:
+        v = int(r["venue_code"])
+        if v not in ok_venues:
+            continue
+        order = r["order"] if isinstance(r["order"], int) else None
+        key = (v, int(r["race_no"]))
+        if order == 1:
+            races.setdefault(key, {"winner": None, "payout": None})["winner"] = int(r["boat_no"])
+        else:
+            races.setdefault(key, {"winner": None, "payout": None})
+        if r.get("motor_no") is not None:
+            motors.setdefault((v, int(r["motor_no"])), []).append((key[1], order))
+    return {"races": races, "motors": motors, "venues": sorted(ok_venues)}
+
+
+# ── 新聞の中身 ────────────────────────────────────────────
+
+def load_paper(ymd: str, path: str = DAILY_STATS_JSON) -> Optional[dict]:
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get(ymd)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[答え合わせ] %s を読めない: %s", path, e)
+        return None
+
+
+# ── 照らし合わせ ──────────────────────────────────────────
+
+def _rate(n: int, d: int) -> Optional[float]:
+    return round(100.0 * n / d, 1) if d else None
+
+
+def _check_races(keys: list[dict], races: dict, hit: Callable[[dict], bool]) -> dict:
+    done, hits, no_result = 0, 0, 0
+    for k in keys:
+        r = races.get((int(k.get("venue_num", 0)), int(k.get("race", 0))))
+        if not r or r.get("winner") is None:
+            no_result += 1
+            continue
+        done += 1
+        hits += bool(hit(r))
+    return {"listed": len(keys), "done": done, "hit": hits, "rate": _rate(hits, done), "no_result": no_result}
+
+
+def _check_motors(items: list[dict], motors: dict) -> dict:
+    runs, top3, no_result = 0, 0, 0
+    for it in items:
+        key = (int(it.get("venue_num", 0)), int(it.get("motor_no", 0)))
+        res = motors.get(key)
+        if not res:
+            no_result += 1
+            continue
+        want = {int(x) for x in (it.get("races") or [])}
+        for race, order in res:
+            if want and race not in want:
+                continue  # 新聞に載せたレースだけ
+            if order is None:
+                continue  # 欠場・失格など
+            runs += 1
+            top3 += order <= 3
+    return {"listed": len(items), "runs": runs, "top3": top3, "rate": _rate(top3, runs), "no_result": no_result}
+
+
+def _flew(r: dict) -> bool:
+    return r["winner"] != 1
+
+
+def _manshuu(r: dict) -> bool:
+    return (r.get("payout") or 0) > MANSHUU_PAYOUT
+
+
+def check_day(ymd: str, paper: Optional[dict], k: Optional[dict]) -> dict:
+    """前の日の新聞の答え合わせ。status: ok / no_paper / invalid / no_result"""
+    out: dict = {"date": ymd, "date_disp": f"{ymd[4:6]}/{ymd[6:8]}"}
+    if not paper:
+        return {**out, "status": "no_paper"}
+    if paper.get("invalid"):
+        return {**out, "status": "invalid", "reason": str(paper.get("invalid"))}
+    if not k or not k.get("races"):
+        return {**out, "status": "no_result"}
+    races = k["races"]
+    settled = [r for r in races.values() if r.get("winner") is not None]
+    danger = paper.get("danger", {})
+    manshuu = paper.get("manshuu", {})
+    danger_all = danger.get("races", [])
+    return {
+        **out, "status": "ok",
+        "danger_all": _check_races(danger_all, races, _flew),
+        "danger_top10": _check_races(danger_all[:10], races, _flew),
+        "manshuu_all": _check_races(manshuu.get("races", []), races, _manshuu),
+        "manshuu_top10": _check_races(manshuu.get("top10", []), races, _manshuu),
+        "hot_motor": _check_motors(paper.get("hot_motor", []), k["motors"]) if "hot_motor" in paper else None,
+        "awakening_motor": (_check_motors(paper.get("awakening_motor", []), k["motors"])
+                            if "awakening_motor" in paper else None),
+        "base": {
+            "races": len(settled),
+            "boat1_lost_rate": _rate(sum(_flew(r) for r in settled), len(settled)),
+            "manshuu_rate": _rate(sum(_manshuu(r) for r in settled if r.get("payout")),
+                                  sum(1 for r in settled if r.get("payout"))),
+        },
+    }
+
+
+def _prev_day(ymd: str) -> str:
+    from datetime import timedelta
+    d = _date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:8])) - timedelta(days=1)
+    return f"{d:%Y%m%d}"
+
+
+def run_check(ymd: str, stats_path: str = DAILY_STATS_JSON, opener=None) -> dict:
+    paper = load_paper(ymd, stats_path)
+    prev = load_paper(_prev_day(ymd), stats_path)
+    if paper and not paper.get("invalid") and prev:
+        same = (paper.get("danger", {}).get("races") and
+                paper.get("danger", {}).get("races") == prev.get("danger", {}).get("races") and
+                paper.get("manshuu", {}).get("races") == prev.get("manshuu", {}).get("races"))
+        if same:  # 前の日の出走表で作られた新聞（12/2 に起きた）
+            paper = dict(paper, invalid="前の日の新聞と中身が同じ（前の日の出走表で作られたとみられる）")
+    if not paper or paper.get("invalid"):
+        return check_day(ymd, paper, None)
+    txt = fetch_k_text(ymd, opener)
+    k = parse_k_results(txt, ymd) if txt else None
+    return check_day(ymd, paper, k)
+
+
+# ── 文面 ──────────────────────────────────────────────────
+
+def _pct(x: Optional[float]) -> str:
+    return "-" if x is None else f"{x:.0f}%"
+
+
+def format_report(res: dict) -> tuple[str, str]:
+    """(件名, 本文)"""
+    dd = res["date_disp"]
+    st = res["status"]
+    if st == "no_paper":
+        return (f"📊 [{dd}] AI成績 新聞の記録なし",
+                f"📊【{dd} AI成績（新聞の答え合わせ）】\n\nこの日の新聞の記録がありません。")
+    if st == "invalid":
+        return (f"📊 [{dd}] AI成績 答え合わせなし",
+                f"📊【{dd} AI成績（新聞の答え合わせ）】\n\n"
+                f"この日の新聞は答え合わせをしません。\n理由：{res.get('reason', '')}")
+    if st == "no_result":
+        return (f"📊 [{dd}] AI成績 結果待ち",
+                f"📊【{dd} AI成績（新聞の答え合わせ）】\n\n公式の確定結果をまだ取れていません。")
+    da, dt = res["danger_all"], res["danger_top10"]
+    ma, mt = res["manshuu_all"], res["manshuu_top10"]
+    base = res["base"]
+    lines = [
+        f"📊【{dd} AI成績（新聞の答え合わせ）】📊",
+        "",
+        "━━ 危険な1号艇（1号艇が1着を外した） ━━",
+        f"上位10件: {dt['hit']}/{dt['done']}件（{_pct(dt['rate'])}）",
+        f"全掲載:   {da['hit']}/{da['done']}件（{_pct(da['rate'])}）",
+        f"参考 全レースで1号艇が負けた率: {_pct(base['boat1_lost_rate'])}（{base['races']}レース）",
+        "",
+        f"━━ 万舟警報（3連単 {MANSHUU_PAYOUT:,}円超） ━━",
+        f"上位10件: {mt['hit']}/{mt['done']}件（{_pct(mt['rate'])}）",
+        f"全掲載:   {ma['hit']}/{ma['done']}件（{_pct(ma['rate'])}）",
+        f"参考 全レースの万舟の率: {_pct(base['manshuu_rate'])}",
+    ]
+    for key, label in (("hot_motor", "激走モーター"), ("awakening_motor", "覚醒モーター")):
+        m = res.get(key)
+        if m is None:
+            continue
+        lines += ["", f"━━ {label}（3着以内） ━━",
+                  f"{m['top3']}/{m['runs']}走（{_pct(m['rate'])}、掲載{m['listed']}機）　参考 目安 50%"]
+    skipped = da["no_result"] + ma["no_result"]
+    if skipped:
+        lines += ["", f"※ 中止・不成立などで結果の無いレースは数えていません（危険{da['no_result']}・万舟{ma['no_result']}）"]
+    lines += ["", "公式の確定結果（K ファイル）で照らしています。"]
+    subject = (f"📊 [{dd}] AI成績 危険1号艇 {dt['hit']}/{dt['done']} "
+               f"万舟 {mt['hit']}/{mt['done']}")
+    return subject, "\n".join(lines)
