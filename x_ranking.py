@@ -741,8 +741,10 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     if not race_date:
         race_date = _today_jst()
 
-    programs = fetch_programs(race_date)
-    previews = fetch_previews(race_date)
+    # 【2026-12-03】日付の違う出走表（OpenAPI の today.json が前の日のまま）を捨て、無ければ公式 B から作る
+    from x_program_fallback import programs_for_date, previews_for_date
+    programs = programs_for_date(fetch_programs(race_date), race_date)
+    previews = previews_for_date(fetch_previews(race_date), race_date)
 
     if not programs:
         log.warning("[ランキング] 出走表なし: %s", race_date)
