@@ -262,13 +262,17 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     if out_pred.exists():
         return {"date": d.isoformat(), "status": "already_done"}
     status, body, lm, err = morning.fetch(d)
+    races = entries = None
     if body is not None:
         source = "boatraceopenapi programs v2"
         pdir = data_dir / "programs" / str(d.year)
         pdir.mkdir(parents=True, exist_ok=True)
         (pdir / f"{d.isoformat()}.json").write_bytes(body)
         races, entries, issues = morning.to_tables(body, d)
-    else:
+        if races.empty or any(i["level"] == "stop" for i in issues):
+            # 朝の番組表が空・日付違い・壊れているときも公式 B に切り替える（独立の点検 12/3 の中2、Project 46）
+            races = None
+    if races is None:
         # 予備：朝の番組表がまだ無いときは、公式の B（当日の朝から公開される）を使う
         if not _ensure_raw(data_dir, "B", d):
             return {"date": d.isoformat(), "status": "no_program", "http": status, "error": err, "b": "not_available"}

@@ -45,10 +45,32 @@ def _fetch_json(name: str):
         return None
 
 
-def news_races(day: dt.date, fetch=_fetch_json) -> dict[str, list[str]]:
-    """AI新聞の紙面に載ったレース → 印。読めないとき・日付が違うときは空。"""
+def todays_racers(data: Path, day: dt.date) -> dict[str, dict[int, str]] | None:
+    """今日の予測の特徴量の写し（features/<年>/<日>.csv.gz）→ {race_id: {艇番: 登録番号}}。無ければ None。"""
+    import csv
+    import gzip
+    p = data / "features" / str(day.year) / f"{day.isoformat()}.csv.gz"
+    if not p.exists():
+        return None
+    out: dict[str, dict[int, str]] = {}
+    for r in csv.DictReader(gzip.decompress(p.read_bytes()).decode("utf-8").splitlines()):
+        try:
+            out.setdefault(r["race_id"], {})[int(float(r["lane"]))] = str(r["racer_no"]).strip()
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def news_races(day: dt.date, fetch=_fetch_json, racers: dict | None = None) -> dict[str, list[str]]:
+    """AI新聞の紙面に載ったレース → 印。読めないとき・日付が違うとき・中身が今日の出走表と合わないときは空。"""
     ds = day.strftime("%Y%m%d")
     out: dict[str, set] = {}
+    rc0 = fetch("ranking_cache.json")
+    if racers is not None and isinstance(rc0, dict) and str(rc0.get("date")) == ds:
+        from .tickets import paper_mismatch
+        if paper_mismatch(rc0, ds, racers)["stale"]:
+            return {}
+    fetch = (lambda name, _f=fetch, _rc=rc0: _rc if name == "ranking_cache.json" else _f(name))
 
     def add(vn, rno, flag):
         try:
@@ -120,8 +142,13 @@ def _save_and_push(data: Path, path: Path, rec):
         path.write_bytes(rec)
     else:
         path.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-    _git(data, "add", str(path.relative_to(data)))
-    _git(data, "commit", "-q", "-m", f"odds: {path.name[:2]}…")
+    try:
+        _git(data, "add", str(path.relative_to(data)))
+        _git(data, "commit", "-q", "-m", f"odds: {path.name[:2]}…")
+    except subprocess.CalledProcessError:
+        # commit に失敗しても記録は止めない（ファイルは残る。最後の flush で add・commit し直す。独立の点検 12/3 の中3）
+        print("COMMIT_DEFERRED", flush=True)
+        return
     # 送れなくても止めない（commit は手元に残り、次に送れたときに一緒に送られる。最後にもう一度送る）
     if not _push(data):
         print("PUSH_DEFERRED", flush=True)
@@ -149,8 +176,9 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
     blocked_mark = data / "odds" / str(day.year) / day.isoformat() / "_blocked.json"
     if blocked_mark.exists():   # 今日はすでに拒否されて止めた（続きの実行も取りにいかない）
         return {"status": "blocked_today", "remaining": 0}
+    racers = todays_racers(data, day)
     if news is None:   # 本番：AI新聞の紙面と、買い目の元（ranking_cache.json）をネットから読む
-        news = lambda: news_races(day)   # noqa: E731
+        news = lambda: news_races(day, racers=racers)   # noqa: E731
         paper = paper or (lambda: _fetch_json("ranking_cache.json"))
     closed_of = {}
     for l in pred.read_text(encoding="utf-8").splitlines():
@@ -184,19 +212,29 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
 
     def record_tickets():
         """朝刊の注目選手と指数から買い目を作って記録する（Project 27。1日1回、最初に読めた版）。"""
-        if tickets_path.exists() or paper is None:
+        prev_invalid = None
+        if tickets_path.exists():
+            try:
+                prev = json.loads(tickets_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return 0
+            if not isinstance(prev, dict) or not prev.get("invalid"):
+                return 0
+            prev_invalid = prev            # 古い紙面で作った記録（無効の印つき）は、正しい紙面で作り直す（元の記録は中に残す）
+        if paper is None:
             return 0
         try:
             from . import tickets
             ds = day.strftime("%Y%m%d")
-            races = tickets.from_paper(paper(), ds)
+            races = tickets.from_paper(paper(), ds, racers)
             if not races:
                 return 0
             for rid, r in races.items():
                 r["race_closed_at"] = closed_of.get(rid)
             _save_and_push(data, tickets_path, {"date": day.isoformat(), "source": "my-app ranking_cache.json",
                                                 "paper_fetched_at": now().isoformat(timespec="seconds"),
-                                                "rules": {k: list(v) for k, v in tickets.RULES.items()}, "races": races})
+                                                "rules": {k: list(v) for k, v in tickets.RULES.items()}, "races": races,
+                                                **({"replaced_invalid": prev_invalid} if prev_invalid else {})})
             return len(races)
         except Exception:  # noqa: BLE001  買い目の記録の失敗でオッズの記録を止めない
             return 0
@@ -304,6 +342,12 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
 
 def flush(data: Path) -> bool:
     """実行の最後に、送れていない commit を送る。"""
+    try:
+        subprocess.run(["git", "-C", str(data), "add", "-A"], check=True, capture_output=True)
+        if subprocess.run(["git", "-C", str(data), "diff", "--cached", "--quiet"]).returncode != 0:
+            _git(data, "commit", "-q", "-m", "odds: 残りをまとめて保存")
+    except subprocess.CalledProcessError:
+        pass
     try:
         ahead = subprocess.run(["git", "-C", str(data), "rev-list", "--count", "origin/main..HEAD"],
                                capture_output=True, text=True, check=True).stdout.strip()

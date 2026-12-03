@@ -50,19 +50,27 @@ jobs:
           git -C data config user.name "github-actions[bot]"
           git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Capture
+        id: capture_done
         env:
           DATE_IN: ${{ inputs.date }}
         run: |
           set -euo pipefail
           D="${DATE_IN:-$(TZ=Asia/Tokyo date +%F)}"
           echo "date=$D" >> "$GITHUB_ENV"
+          echo "capture_started=$(date +%s)" >> "$GITHUB_ENV"
           python -B -u -m asahi_ai.odds_capture --data data --date "$D" --stop-after-min 330 --pre
       - name: Continue if needed
+        # 記録の途中で落ちても、続きは起動する（独立の点検 12/3 の中3）。結果のファイルが無いときは「残りあり」とみなす
+        if: always() && steps.capture_done.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          R=$(python -c "import json;print(json.load(open('odds_result.json')).get('remaining',0))")
+          R=$(python -c "import json;print(json.load(open('odds_result.json')).get('remaining',0))" 2>/dev/null || echo unknown)
           echo "remaining=$R"
+          if [ -f data/odds/${date:0:4}/$date/_blocked.json ]; then echo "今日は拒否されて止めた → 続きは起動しない"; exit 0; fi
+          if [ "$R" = "unknown" ] && [ $(( $(date +%s) - ${capture_started:-0} )) -lt 600 ]; then
+            echo "記録がすぐに落ちた → 起動のくり返しを避けるため、続きは起動しない"; exit 1
+          fi
           if [ "$R" != "0" ]; then
             gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f date="$date"
           fi

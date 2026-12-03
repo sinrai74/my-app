@@ -24,9 +24,34 @@ def _form(first: list[int], second: list[int], third: list[int]) -> list[str]:
     return [f"{a}-{b}-{c}" for a in first for b in second for c in third if len({a, b, c}) == 3]
 
 
-def from_paper(rc: dict, ds: str) -> dict[str, dict]:
-    """ranking_cache.json → {race_id: {featured, rank_index, tickets: {rule: [...]}}}。日付が違えば空。"""
+def paper_mismatch(rc: dict, ds: str, racers: dict[str, dict[int, str]]) -> dict:
+    """紙面（ranking_cache.json）の中身が今日の出走表と合っているか。racers：{race_id: {艇番: 登録番号}}（今日の予測の特徴量の写し）。
+    12/2・12/3 は date が今日なのに中身が前の日の出走表だった（Project 45・46）。all_danger の boats_course_st の
+    登録番号を今日の出走表と照らし、今日に無いレース・選手の違うレースを数える。"""
+    races = missing = differ = 0
+    for x in rc.get("all_danger", []) or []:
+        try:
+            rid = f"{ds}{int(x['venue_num']):02d}{int(x['race']):02d}"
+        except (KeyError, TypeError, ValueError):
+            continue
+        races += 1
+        if rid not in racers:
+            missing += 1
+            continue
+        boats = [b for b in (x.get("boats_course_st") or []) if b.get("lane") and b.get("racer_id")]
+        bad = sum(1 for b in boats if str(racers[rid].get(int(b["lane"])) or "").lstrip("0") != str(b["racer_id"]).lstrip("0"))
+        if boats and bad >= 2:      # 1艇だけの違いは選手の交代（B の出し直し）もあるので許す
+            differ += 1
+    stale = races > 0 and (missing + differ) >= max(2, 0.2 * races)
+    return {"races": races, "missing": missing, "differ": differ, "stale": stale}
+
+
+def from_paper(rc: dict, ds: str, racers: dict[str, dict[int, str]] | None = None) -> dict[str, dict]:
+    """ranking_cache.json → {race_id: {featured, rank_index, tickets: {rule: [...]}}}。日付が違えば空。
+    racers を渡したときは、中身が今日の出走表と合わない紙面（古い紙面）も空にする。"""
     if not isinstance(rc, dict) or str(rc.get("date")) != ds:
+        return {}
+    if racers is not None and paper_mismatch(rc, ds, racers)["stale"]:
         return {}
     out = {}
     for x in rc.get("all_danger", []) or []:
@@ -53,6 +78,8 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
     if not tp.exists():
         return None
     rec = json.loads(tp.read_text(encoding="utf-8"))
+    if rec.get("invalid"):          # 古い紙面から作られた記録（Project 46）は採点しない
+        return None
     pays: dict[str, dict[str, int]] = {}
     for x in payouts:
         if x.get("bet_type") == "trifecta":

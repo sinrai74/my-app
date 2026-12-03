@@ -74,3 +74,27 @@ class TestScore(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPaperMismatch(unittest.TestCase):
+    def test_stale_paper_is_rejected(self):
+        from asahi_ai import tickets
+        ds = "20261203"
+        racers = {f"{ds}05{r:02d}": {l: f"{4000 + r * 10 + l}" for l in range(1, 7)} for r in range(1, 13)}
+        def paper(shift):
+            return {"date": ds, "all_danger": [
+                {"venue_num": 5, "race": r, "featured_boats": [{"lane": 2}],
+                 "rank_index": {str(l): {"top1": 1, "top2": 1, "top3": 1} for l in range(1, 7)},
+                 "boats_course_st": [{"lane": l, "racer_id": 4000 + r * 10 + l + shift} for l in range(1, 7)]}
+                for r in range(1, 7)]}
+        self.assertFalse(tickets.paper_mismatch(paper(0), ds, racers)["stale"])
+        self.assertTrue(tickets.paper_mismatch(paper(1), ds, racers)["stale"])      # 選手が全部違う＝前の日の紙面
+        self.assertEqual(len(tickets.from_paper(paper(0), ds, racers)), 6)
+        self.assertEqual(tickets.from_paper(paper(1), ds, racers), {})
+        one = paper(0)
+        one["all_danger"][0]["boats_course_st"][0]["racer_id"] = 9999                # 1艇だけの交代は許す
+        self.assertFalse(tickets.paper_mismatch(one, ds, racers)["stale"])
+        gone = paper(0)
+        for x in gone["all_danger"]:
+            x["venue_num"] = 3                                                      # 今日開催の無い場
+        self.assertTrue(tickets.paper_mismatch(gone, ds, racers)["stale"])
