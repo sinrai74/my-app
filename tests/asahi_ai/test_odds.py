@@ -322,3 +322,24 @@ class TestRescore(unittest.TestCase):
             kept = json.loads((base / "scores_pre" / "2026" / "2026-12-01.json").read_text())
             self.assertEqual(kept, {"v": "scores_pre"})   # できなければ元に戻す
             self.assertFalse(list(base.rglob("*.held")))
+
+
+class TestPaperCompare(unittest.TestCase):
+    def test_compare(self):
+        from asahi_ai.paper_compare import compare, _same_as_prev
+        ds = "20261201"
+        paper = {"danger": {"races": [{"venue_num": 1, "race": r} for r in (1, 2, 3)]},
+                 "manshuu": {"races": [{"venue_num": 1, "race": r} for r in (2, 3)], "top10": [{"venue_num": 1, "race": 2}]}}
+        tri_lo = [0.0] * 120
+        tri_lo[0] = 1.0
+        tri_hi = [1 / 120] * 120
+        preds = {f"{ds}01{r:02d}": {"p_win": [pw, 0, 0, 0, 0, 0], "tri": t}
+                 for r, pw, t in ((1, 0.9, tri_lo), (2, 0.2, tri_hi), (3, 0.5, tri_lo), (4, 0.1, tri_hi))}
+        lost = {f"{ds}0101": False, f"{ds}0102": True, f"{ds}0103": True, f"{ds}0104": True}
+        mans = {f"{ds}0102": True, f"{ds}0103": False, f"{ds}0104": True}
+        r = compare(paper, ds, preds, lost, mans)
+        self.assertEqual(r["danger"]["paper"], {"done": 3, "hit": 2})
+        self.assertEqual(r["danger"]["model_all"], {"done": 4, "hit": 3})
+        self.assertEqual(r["manshuu"]["paper"], {"done": 1, "hit": 1})
+        self.assertEqual(r["manshuu"]["model_all"]["hit"], 2)
+        self.assertTrue(_same_as_prev({"20261201": paper, "20261130": paper}, ds))

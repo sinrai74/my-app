@@ -515,7 +515,7 @@ def score_tickets_day(data_dir: Path, d: dt.date) -> dict | None:
     return tickets.score(data_dir, d, list(t.payouts), completed, preds)
 
 
-SCORE_DIRS = ("scores", "scores_pre", "scores_tickets", "scores_odds2")
+SCORE_DIRS = ("scores", "scores_pre", "scores_tickets", "scores_odds2", "scores_paper")
 
 
 def _hold_scores(data_dir: Path, d: dt.date) -> list[tuple[Path, Path]]:
@@ -582,6 +582,8 @@ def main(argv=None) -> int:
         return 0 if r["status"] in ("ok", "already_done", "no_program") else 2
     elif a.cmd == "score":
         held = {d: _hold_scores(data, dt.date.fromisoformat(d)) for d in a.rescore}
+        paper_stats = None
+        from . import paper_compare  # noqa: F401
         for p in sorted((data / "predictions").rglob("*.jsonl")):
             day = dt.date.fromisoformat(p.stem)
             if a.fetch_missing and day < today and not (data / "scores" / str(day.year) / f"{p.stem}.json").exists():
@@ -611,6 +613,15 @@ def main(argv=None) -> int:
                                                           for n in ("morning", "pre")}}), flush=True)
             except Exception as e:  # noqa: BLE001  2連単の採点の失敗で予測の採点を止めない
                 print(f"SCORE_ODDS2_ERROR {day} {type(e).__name__}", flush=True)
+            try:
+                if paper_stats is None:
+                    from . import paper_compare
+                    paper_stats = paper_compare.fetch_stats() or {}
+                rp2 = paper_compare.score_paper_day(data, day, paper_stats)
+                if rp2:
+                    print("SCORE_PAPER " + json.dumps({"date": rp2["date"], "status": rp2["status"]}), flush=True)
+            except Exception as e:  # noqa: BLE001  新聞との比較の失敗で予測の採点を止めない
+                print(f"SCORE_PAPER_ERROR {day} {type(e).__name__}", flush=True)
             r = score_day(data, day)
             if r:
                 print("SCORE " + json.dumps({k: v for k, v in r.items() if k != "program_vs_b"} |
