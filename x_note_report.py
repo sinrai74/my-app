@@ -1251,13 +1251,13 @@ def _featured_boats_html(d: dict) -> str:
         f'<tbody>{table_rows}</tbody></table>'
     )
 
-    # 【2026-12-03】AIの買い目（1号艇の1着を除く上位10点。直した指数＋出目の表、Project 50）
+    # 【2026-12-03】AIの買い目（上位10点。直した指数＋出目の表、Project 50）
     tk_html = ""
-    cands = (d.get("ticket_candidates") or {}).get("no1_top10") or []
+    cands = (d.get("ticket_candidates") or {}).get("all_top10") or []
     if cands:
         tk_html = ('<div class="rc-tickets"><div class="fr-title">AIの買い目（3連単・10点）</div>'
                    f'<div class="tk-list">{" / ".join(cands)}</div>'
-                   '<div class="tk-note">確率の高い順。1号艇の1着は除く。検証（10/1〜12/1）では的中 23%・回収率 79%（100%未満）</div></div>')
+                   '<div class="tk-note">確率の高い順（1号艇の1着も含む）。検証（10/1〜12/1）では的中 36%・回収率 83%（100%未満）</div></div>')
 
     return fr_html + table_html + tk_html
 

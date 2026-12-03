@@ -799,7 +799,8 @@ def _paper_rank_config() -> dict:
 
 def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
     """新聞の1着・2着・3着の指数と出目の表（asahi_paper_rank.json）から、3連単の確率の高い順の買い目（Project 50）。
-    no1_top10：1号艇の1着を除いた上位10点。all_top18：全部から上位18点。"""
+    all_top10：全部から上位10点（新聞に載せる。本人 12/3 19:32 切り替え）。no1_top10：1号艇の1着を除いた上位10点。
+    all_top18：全部から上位18点。"""
     import itertools
     import math
     if not table or len(rank_index) < 6:
@@ -814,7 +815,8 @@ def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
                         + t12[a - 1][b - 1] + t13[a - 1][c - 1] + t23[b - 1][c - 1])
     order = sorted(z, key=lambda k: -z[k])
     fmt = lambda k: f"{k[0]}-{k[1]}-{k[2]}"  # noqa: E731
-    return {"no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]]}
+    return {"all_top10": [fmt(k) for k in order[:10]],
+            "no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]]}
 
 def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     """全4ランキングを生成して辞書で返す"""
