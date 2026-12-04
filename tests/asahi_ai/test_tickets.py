@@ -98,3 +98,18 @@ class TestPaperMismatch(unittest.TestCase):
         for x in gone["all_danger"]:
             x["venue_num"] = 3                                                      # 今日開催の無い場
         self.assertTrue(tickets.paper_mismatch(gone, ds, racers)["stale"])
+
+
+class TestR8(unittest.TestCase):
+    def test_r8_only_in_band(self):
+        from asahi_ai import tickets
+        from tests.asahi_ai.test_tickets import rc
+        d = rc()
+        x = d["all_danger"][0]
+        x["ticket_candidates"] = {"all_top10": ["2-1-3"], "fav_odds_est": 27.5}
+        t = tickets.from_paper(d, d["date"])
+        rid = next(iter(t))
+        self.assertIn("r8_fav26_30_ai10", t[rid]["tickets"])
+        x["ticket_candidates"]["fav_odds_est"] = 31.0
+        t = tickets.from_paper(d, d["date"])
+        self.assertNotIn("r8_fav26_30_ai10", t[next(iter(t))]["tickets"])
