@@ -14,6 +14,15 @@ on:
       code_ref:
         description: "使うコードの commit（空ならこのブランチの最新）。毎朝の予測の CODE_REF に合わせる（Project 46 A8）"
         default: ""
+      mode:
+        description: "capture（オッズの記録）か beforeinfo_backfill（過去の直前情報を夜中に少しずつ集める、Project 54）"
+        default: "capture"
+      bf_from:
+        description: "beforeinfo_backfill の始めの日"
+        default: "2026-09-04"
+      bf_to:
+        description: "beforeinfo_backfill の終わりの日（ここから古い方へ取る）"
+        default: "2026-12-01"
 
 permissions:
   contents: read
@@ -56,8 +65,17 @@ jobs:
           git clone -q --depth 1 "https://x-access-token:${T}@github.com/sinrai74/asahi-ai-data.git" data
           git -C data config user.name "github-actions[bot]"
           git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Backfill beforeinfo (past pages, night only)
+        if: inputs.mode == 'beforeinfo_backfill'
+        env:
+          BF_FROM: ${{ inputs.bf_from }}
+          BF_TO: ${{ inputs.bf_to }}
+        run: |
+          set -euo pipefail
+          python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 25
       - name: Capture
         id: capture_done
+        if: inputs.mode != 'beforeinfo_backfill'
         env:
           DATE_IN: ${{ inputs.date }}
         run: |
