@@ -815,8 +815,11 @@ def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
                         + t12[a - 1][b - 1] + t13[a - 1][c - 1] + t23[b - 1][c - 1])
     order = sorted(z, key=lambda k: -z[k])
     fmt = lambda k: f"{k[0]}-{k[1]}-{k[2]}"  # noqa: E731
+    top = z[order[0]]
+    fav_prob = 1.0 / sum(math.exp(v - top) for v in z.values())   # 一番来やすい目の確率
+    extra = {"fav_prob": round(fav_prob, 5), "fav_odds_est": round(0.75 / fav_prob, 2)}   # 事前登録 R8（Project 53）
     return {"all_top10": [fmt(k) for k in order[:10]],
-            "no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]]}
+            "no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]], **extra}
 
 
 def _danger_order(x: dict):
