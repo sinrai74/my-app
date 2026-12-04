@@ -4,6 +4,8 @@ beforeinfo_backfill.py — 過去の直前情報のページ（スタート展�
 
 - 対象：--from〜--to の日の全レース（公式 B の番組表にあるレース）。新しい日から順に取る。
 - 1件ごとに --interval 秒（既定 25秒）あける。JST の --until（既定 05:40）を過ぎたらやめる（昼のオッズの記録と重ねない）。
+- 昼〜夜に起動されたら --start（既定 00:10）まで待つ（12/5：GitHub の定時が 7時間遅れて1件も取れなかったため、
+  その日のオッズの記録が終わったところから起動する形にした）。持ち時間（--budget-min）を過ぎたら、続きの実行に任せる。
 - 拒否（403・429）が3回続いたら、その夜の取得をやめる（オッズの記録と同じ決まり、本人 12/3）。
 - すでにあるページは取らない。保存先は非公開の asahi-ai-data：beforeinfo/<年>/<日>/<race_id>_past.html.gz
   （締切3分前に取ったものは _m3。過去分はレース後に取ったものなので名前を分ける）
@@ -60,8 +62,21 @@ def push(data: Path, n: int) -> bool:
     return False
 
 
+def wait_until_start(start: dt.time, sleep=time.sleep, now=lambda: dt.datetime.now(JST)) -> float:
+    """夜の取得の始まり（既定 00:10 JST）まで待つ。昼〜夜（12時以降）に起動されたときだけ待つ。待った秒数を返す。"""
+    t = now()
+    if t.hour < 12:
+        return 0.0
+    target = dt.datetime.combine(t.date() + dt.timedelta(days=1), start, tzinfo=JST)
+    secs = (target - t).total_seconds()
+    sleep(secs)
+    return secs
+
+
 def run(data: Path, d_from: dt.date, d_to: dt.date, until: dt.time, interval: float,
-        fetch=odds.fetch_html, sleep=time.sleep, now=lambda: dt.datetime.now(JST)) -> dict:
+        fetch=odds.fetch_html, sleep=time.sleep, now=lambda: dt.datetime.now(JST),
+        deadline: dt.datetime | None = None) -> dict:
+    """deadline：この実行の持ち時間の終わり（GitHub の6時間の上限の手前）。過ぎたら stopped=budget で終わり、続きを起動してもらう。"""
     interval = max(interval, MIN_INTERVAL)
     stats = {"fetched": 0, "skipped": 0, "no_start_exhibition": 0, "failed": 0, "blocked": False, "stopped": ""}
     refused = 0
@@ -76,6 +91,10 @@ def run(data: Path, d_from: dt.date, d_to: dt.date, until: dt.time, interval: fl
             t = now()
             if t.time() >= until and t.hour < 12:
                 stats["stopped"] = "time"
+                push(data, pending)
+                return stats
+            if deadline is not None and t >= deadline:
+                stats["stopped"] = "budget"
                 push(data, pending)
                 return stats
             sleep(interval)
@@ -116,10 +135,20 @@ def main(argv=None) -> int:
     ap.add_argument("--to", dest="d_to", required=True)
     ap.add_argument("--until", default="05:40")
     ap.add_argument("--interval", type=float, default=25.0)
+    ap.add_argument("--start", default="00:10")
+    ap.add_argument("--budget-min", type=float, default=320.0)
+    ap.add_argument("--result", default="bf_result.json")
     a = ap.parse_args(argv)
+    t0 = dt.datetime.now(JST)
+    sh, sm = map(int, a.start.split(":"))
+    waited = wait_until_start(dt.time(sh, sm))
+    if waited:
+        print(f"BEFOREINFO_WAITED {int(waited)}s", flush=True)
     hh, mm = map(int, a.until.split(":"))
-    st = run(Path(a.data), dt.date.fromisoformat(a.d_from), dt.date.fromisoformat(a.d_to), dt.time(hh, mm), a.interval)
+    st = run(Path(a.data), dt.date.fromisoformat(a.d_from), dt.date.fromisoformat(a.d_to), dt.time(hh, mm), a.interval,
+             deadline=t0 + dt.timedelta(minutes=a.budget_min))
     print("BEFOREINFO_DONE " + json.dumps(st), flush=True)
+    Path(a.result).write_text(json.dumps(st), encoding="utf-8")
     return 0
 
 

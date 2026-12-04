@@ -35,7 +35,7 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -72,7 +72,20 @@ jobs:
           BF_TO: ${{ inputs.bf_to }}
         run: |
           set -euo pipefail
-          python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 25
+          python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 25 --start 00:10 --budget-min 320
+      - name: Continue backfill if the time budget ran out
+        if: always() && inputs.mode == 'beforeinfo_backfill'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BF_FROM: ${{ inputs.bf_from }}
+          BF_TO: ${{ inputs.bf_to }}
+        run: |
+          S=$(python -c "import json;print(json.load(open('bf_result.json')).get('stopped',''))" 2>/dev/null || echo unknown)
+          echo "stopped=$S"
+          if [ "$S" = "budget" ]; then
+            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+              -f mode=beforeinfo_backfill -f bf_from="$BF_FROM" -f bf_to="$BF_TO" -f code_ref="$code_commit"
+          fi
       - name: Capture
         id: capture_done
         if: inputs.mode != 'beforeinfo_backfill'
@@ -98,6 +111,10 @@ jobs:
           fi
           if [ "$R" != "0" ]; then
             gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f date="$date" -f code_ref="$code_commit"
+          else
+            # その日のオッズの記録が終わった → 夜中の直前情報の収集を起動（00:10 まで待ってから取る。Project 54、12/5）
+            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+              -f mode=beforeinfo_backfill -f bf_from=2026-09-04 -f bf_to="$date"   # コードはブランチの最新（収集の作りの更新をすぐ使う）
           fi
       - name: Remove clone
         if: always()

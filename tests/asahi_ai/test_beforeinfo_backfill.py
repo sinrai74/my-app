@@ -59,3 +59,31 @@ class TestBackfill(unittest.TestCase):
                     now=lambda: dt.datetime(2026, 12, 5, 6, 0, tzinfo=bb.JST))
         self.assertEqual(st["stopped"], "time")
         self.assertEqual(st["fetched"], 0)
+
+
+class TestWaitAndBudget(unittest.TestCase):
+    def test_wait_until_start(self):
+        slept = []
+        w = bb.wait_until_start(dt.time(0, 10), sleep=slept.append,
+                                now=lambda: dt.datetime(2026, 12, 5, 21, 40, tzinfo=bb.JST))
+        self.assertEqual(w, 2.5 * 3600)
+        self.assertEqual(bb.wait_until_start(dt.time(0, 10), sleep=slept.append,
+                                             now=lambda: dt.datetime(2026, 12, 6, 2, 0, tzinfo=bb.JST)), 0.0)
+
+    @unittest.skipUnless(SRC.exists(), "B ファイルが無い")
+    def test_budget(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            (tmp / "raw" / "B" / "2026").mkdir(parents=True)
+            shutil.copy(SRC, tmp / "raw" / "B" / "2026" / SRC.name)
+            bb.push = lambda data, n: True
+            clock = {"t": dt.datetime(2026, 12, 6, 0, 10, tzinfo=bb.JST)}
+            def sleep(s):
+                clock["t"] += dt.timedelta(seconds=s)
+            st = bb.run(tmp, dt.date(2026, 12, 1), dt.date(2026, 12, 1), dt.time(5, 40), 25,
+                        fetch=lambda u: (200, PAGE, None), sleep=sleep, now=lambda: clock["t"],
+                        deadline=dt.datetime(2026, 12, 6, 0, 20, tzinfo=bb.JST))
+            self.assertEqual(st["stopped"], "budget")
+            self.assertEqual(st["fetched"], 24)
+        finally:
+            shutil.rmtree(tmp)
