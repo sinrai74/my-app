@@ -822,6 +822,60 @@ def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
             "no1_top10": [fmt(k) for k in order if k[0] != 1][:10], "all_top18": [fmt(k) for k in order[:18]], **extra}
 
 
+MANSHUU_TOP_N_TRI = 20
+
+
+def _fetch_model_upset(race_date: str, opener=None) -> dict:
+    """新しいモデルの「荒れやすさ」（1 − 3連単の上位20通りの確率の合計）を {(場, レース): 値} で返す（2026-12-05、本人の承認。Project 58・49）。
+    非公開の asahi-ai-data の朝の予測を読む。鍵が無い・予測がまだ無い・読めないときは空。
+    公開のログに中身を出さないため、レースや値は表示しない。締切より後の予測は使わない。"""
+    import urllib.request
+    token = os.getenv("ASAHI_DATA_TOKEN", "")
+    if not token or len(race_date) != 8:
+        return {}
+    url = (f"https://api.github.com/repos/sinrai74/asahi-ai-data/contents/predictions/"
+           f"{race_date[:4]}/{race_date[:4]}-{race_date[4:6]}-{race_date[6:8]}.jsonl")
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+                                               "Accept": "application/vnd.github.raw+json",
+                                               "User-Agent": "asahi-paper"})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=30) as r:
+            text = r.read().decode("utf-8")
+    except Exception:  # noqa: BLE001
+        return {}
+    out = {}
+    for line in text.splitlines():
+        try:
+            x = json.loads(line)
+            cl = x.get("race_closed_at")
+            if cl and str(x["prediction_cutoff_at"])[:19].replace("T", " ") >= cl:
+                continue
+            rid = str(x["race_id"])
+            if rid[:8] != race_date:
+                continue
+            out[(int(rid[8:10]), int(rid[10:12]))] = 1.0 - sum(sorted(x["tri"])[-MANSHUU_TOP_N_TRI:])
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def _order_manshuu(upset_list: list, model_upset: dict) -> tuple[list, str]:
+    """万舟警報の並べ方（2026-12-05、本人の承認「おすすめで全て進めちゃって」。Project 49・58）：
+    候補（荒れ指数 40 以上）の中で、新しいモデルの荒れやすさの高い順。11/23〜12/4 の比較で上位10件の万舟が
+    新聞の順 21%（23/109）→ 新しいモデルの順 26%（28/109）、P3 の長い期間の評価でも 19.1%→23.7%。
+    朝の予測がまだ無い・候補の8割に値が無いときは、今までどおり荒れ指数の順にする。"""
+    by_score = sorted(upset_list, key=lambda x: -x["score"])
+    if not upset_list or not model_upset:
+        return by_score, "index"
+    have = [u for u in upset_list if (int(u["venue_num"]), int(u["race"])) in model_upset]
+    if len(have) < 0.8 * len(upset_list):
+        return by_score, "index"
+    def key(u):
+        v = model_upset.get((int(u["venue_num"]), int(u["race"])))
+        return (0 if v is not None else 1, -(v or 0.0), -u["score"])
+    return sorted(upset_list, key=key), "model"
+
+
 def _danger_order(x: dict):
     """危険な1号艇の並べ方（2026-12-04、本人の承認。Project 51）：候補（危険の点数 40 以上）の中で、
     直した1着の指数（asahi_paper_rank.json）の1号艇の1着確率が低い順。同じなら危険の点数の高い順。
@@ -1052,15 +1106,18 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
                 "new_2rate":     round(new_2rate,  1) if new_2rate  is not None else None,
             })
 
+    manshuu_sorted, manshuu_order = _order_manshuu(upset_list, _fetch_model_upset(race_date))
+    log.info("万舟警報の並べ方: %s（候補 %d件）", manshuu_order, len(upset_list))
     result = {
         "date":            race_date,
         "danger_boat1":    sorted(danger_list, key=_danger_order)[:10],
         "hot_motor":       sorted(hot_list,    key=lambda x: -x["score"])[:20],
-        "manshuu_alert":   sorted(upset_list,  key=lambda x: -x["score"])[:10],
+        "manshuu_alert":   manshuu_sorted[:10],
+        "manshuu_order":   manshuu_order,   # model：新しいモデルの順 / index：荒れ指数の順（朝の予測がまだ無かった）
         "awakening_motor": sorted(awake_list,  key=lambda x: -x["score"])[:10],
         # note用: スコア40以上の全レース（ランク問わず）
         "all_danger":      sorted(danger_list, key=_danger_order),
-        "all_manshuu":     sorted(upset_list,  key=lambda x: -x["score"]),
+        "all_manshuu":     manshuu_sorted,   # 新聞・AI成績の上位10件もこの順（Project 58）
         # 出走表の元と日付（後から「どの出走表で作ったか」を確かめるため。独立の精査 12/3 の B8）
         "program_source":    "official_b" if any(p.get("_source") == "official_b" for p in programs) else "openapi",
         "program_race_dates": sorted({str(p.get("race_date")) for p in programs}),

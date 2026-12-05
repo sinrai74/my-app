@@ -178,6 +178,8 @@ jobs:
       # 10分間隔でリトライする。
       - name: Generate rankings
         if: steps.post_type.outputs.type == 'danger' || steps.post_type.outputs.type == 'all'
+        env:
+          ASAHI_DATA_TOKEN: ${{ secrets.ASAHI_DATA_TOKEN }}   # 万舟警報の並べ方に新しいモデルの朝の予測を読む（Project 58、表示はしない）
         run: |
           EXPECTED_DATE="${{ github.event.inputs.date }}"
           if [ -z "$EXPECTED_DATE" ]; then
