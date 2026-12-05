@@ -10,7 +10,7 @@ import pandas as pd
 
 CLASS_MAP = {"A1": 4, "A2": 3, "B1": 2, "B2": 1}
 SUM_COLS = ["n", "win", "top2", "top3", "fin_sum", "st_sum", "st_sq", "st_n", "f_cnt", "late_cnt", "mae_cnt",
-            "ex_rank_sum", "ex_n", "cdiff_sum", "cdiff_n"]
+            "ex_rank_sum", "ex_n", "cdiff_sum", "cdiff_n", "strank_sum"]
 
 # (名前, キー, 窓の日数)
 WINDOWS = [
@@ -51,6 +51,8 @@ def history(data: dict) -> pd.DataFrame:
     h["st_sum"] = np.where(normal_st, stv, 0.0)
     h["st_sq"] = np.where(normal_st, stv ** 2, 0.0)
     h["st_n"] = normal_st.astype(int)
+    # そのレースで6艇中何番目に早く出たか（普通のSTの艇の中で。今節のST順位用、Project 56）
+    h["strank_sum"] = pd.Series(np.where(normal_st, stv, np.nan), index=h.index).groupby(h["race_id"]).rank(method="average").fillna(0)
     h["f_cnt"] = (h["st_flag"] == "F").astype(int)
     h["late_cnt"] = (h["st_flag"] == "L").astype(int)
     ex = pd.to_numeric(h["exhibition_time"], errors="coerce")
@@ -110,6 +112,11 @@ def window_features(target: pd.DataFrame, h: pd.DataFrame, lag: int) -> pd.DataF
         out[f"{name}_top3"] = s["top3"] / n
         if name in ("rv7", "r30", "r180", "r365", "rv730", "rl365"):
             out[f"{name}_fin"] = s["fin_sum"] / n
+        if name in ("rv7", "r365"):   # 今節の平均ST・平均ST順位（本人 12/5、Project 56）と、比べるふだん（1年）の順位
+            stn = s["st_n"].replace(0, np.nan)
+            out[f"{name}_strank"] = s["strank_sum"] / stn
+            if name == "rv7":
+                out["rv7_st"] = s["st_sum"] / stn
         if name in ("r180", "r365"):
             stn = s["st_n"].replace(0, np.nan)
             mean = s["st_sum"] / stn
@@ -122,6 +129,9 @@ def window_features(target: pd.DataFrame, h: pd.DataFrame, lag: int) -> pd.DataF
             out[f"{name}_mae"] = s["mae_cnt"] / s["cdiff_n"].replace(0, np.nan)
         if name in ("m60", "m120"):
             out[f"{name}_exrank"] = s["ex_rank_sum"] / s["ex_n"].replace(0, np.nan)
+    # 今節の調子：今節 − ふだん（1年）。マイナス＝今節の方が早い（Project 56）
+    out["rv7_st_vs"] = np.asarray(out["rv7_st"]) - np.asarray(out["r365_st"])
+    out["rv7_strank_vs"] = np.asarray(out["rv7_strank"]) - np.asarray(out["r365_strank"])
     # 前に走った日からの日数（休み明け）。lag の日までの最後の出走日
     last = h[["racer_no", "date"]].drop_duplicates().rename(columns={"date": "_last"})
     last["_end"] = last["_last"]
@@ -165,7 +175,7 @@ def program_features(data: dict) -> pd.DataFrame:
 
 RELATIVE = ["nat_win", "nat_2r", "motor_2r", "cls", "r30_top2", "r180_win", "r180_top2", "r180_st",
             "r180_fin", "rl365_top2", "r365_st", "m60_top2", "rv7_fin", "rv730_win", "rl365_win",
-            "r180_exrank", "m120_top2"]
+            "r180_exrank", "m120_top2", "rv7_st", "rv7_strank", "rv7_st_vs"]
 
 
 # 隣と1号艇（Project 22）：内側の隣（艇番 −1）・外側の隣（艇番 +1）・1号艇のこの項目を、各艇の行に付ける
