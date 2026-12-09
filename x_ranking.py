@@ -350,14 +350,14 @@ def calc_danger_score(
 def _score_to_rank(score: int) -> str:
     """スコアをS/A/Bランクに変換"""
     if score >= 80: return "🔴 S 危険"
-    if score >= 60: return "🟠 A 注意"
+    if score >= 65: return "🟠 A 注意"
     return "🟡 B やや危険"
 
 
 def _score_to_rank_short(score: int) -> str:
     """画像・テキスト用の短いランク表示"""
     if score >= 80: return "🔴S"
-    if score >= 60: return "🟠A"
+    if score >= 65: return "🟠A"
     return "🟡B"
 
 

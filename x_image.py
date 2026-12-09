@@ -38,8 +38,8 @@ C_HEADER   = (26,  35, 126)    # 濃紺 #1a237e
 C_WHITE    = (255, 255, 255)
 C_GRAY     = (180, 180, 180)
 C_RED      = (244,  67,  54)   # 危険度80+
-C_YELLOW   = (255, 193,   7)   # 危険度60-79
-C_GREEN    = ( 76, 175,  80)   # 危険度40-59
+C_YELLOW   = (255, 193,   7)   # 65-79（Aランク）
+C_GREEN    = ( 76, 175,  80)   # 65未満
 C_ACCENT   = (255, 152,   0)   # オレンジ強調
 C_ROW_ODD  = ( 28,  28,  28)
 C_ROW_EVEN = ( 38,  38,  38)
@@ -53,7 +53,7 @@ ROW_H    = 46
 def _score_color(score: int) -> tuple[int, int, int]:
     if score >= 80:
         return C_RED
-    elif score >= 60:
+    elif score >= 65:
         return C_YELLOW
     else:
         return C_GREEN
@@ -62,7 +62,7 @@ def _score_color(score: int) -> tuple[int, int, int]:
 def _score_emoji(score: int) -> str:
     if score >= 80:
         return "🔴"
-    elif score >= 60:
+    elif score >= 65:
         return "🟡"
     else:
         return "🟢"
@@ -182,7 +182,7 @@ def generate_danger_image(data: dict, output_path: str) -> None:
 
         score    = d.get("score", 0)
         sc       = _score_color(score)
-        rank_str = "S" if score >= 80 else "A" if score >= 60 else "B"
+        rank_str = "S" if score >= 80 else "A" if score >= 65 else "B"
 
         # ── 1行目 ────────────────────────────────────────
         y1 = y + (6 if is_top3 else 10)

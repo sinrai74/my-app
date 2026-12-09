@@ -426,7 +426,7 @@ def generate_csvs(data: dict, prefix: str = "") -> list[str]:
                     "勝率","モーター2連率","平均ST","判定理由","AIコメント"])
         for d in all_danger:
             score = d.get("score", 0)
-            rank  = "S" if score >= 80 else "A" if score >= 60 else "B"
+            rank  = "S" if score >= 80 else "A" if score >= 65 else "B"
             w.writerow([
                 date_str, d.get("venue",""), d.get("race",""),
                 score, rank, d.get("racer",""), d.get("racer_class",""),
@@ -444,7 +444,7 @@ def generate_csvs(data: dict, prefix: str = "") -> list[str]:
         w.writerow(["日付","会場","レース","荒れ指数","ランク","注目選手","荒れる理由","AIコメント"])
         for u in all_manshuu:
             score = u.get("score", 0)
-            rank  = "S" if score >= 80 else "A" if score >= 60 else "B"
+            rank  = "S" if score >= 80 else "A" if score >= 65 else "B"
             w.writerow([
                 date_str, u.get("venue",""), u.get("race",""),
                 score, rank, u.get("key_racer",""),
@@ -509,7 +509,7 @@ def _calc_match_index(brands: list[str], raw_scores: dict) -> float:
     """
     ① AI一致指数を算出する（加点方式・100点満点）。
     各ブランドの掲載で配点を加算し、そのブランドのスコアが
-    Sランク(80+)なら1.15倍、Aランク(60+)なら1.05倍のボーナスを掛ける。
+    Sランク(80+)なら1.15倍、Aランク(65+)なら1.05倍のボーナスを掛ける。
     激走/覚醒は会場単位データのため、掲載されていれば満額加点する。
     """
     total = 0.0
@@ -520,7 +520,7 @@ def _calc_match_index(brands: list[str], raw_scores: dict) -> float:
         score = raw_scores.get(b)
         if score is not None and score >= 80:
             base *= MATCH_INDEX_RANK_BONUS_S
-        elif score is not None and score >= 60:
+        elif score is not None and score >= 65:
             base *= MATCH_INDEX_RANK_BONUS_A
         total += base
     return round(min(100, total), 1)

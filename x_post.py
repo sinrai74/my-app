@@ -68,12 +68,12 @@ def _get_yesterday_oneliner() -> str:
 
 def _score_to_rank(score: int) -> str:
     if score >= 80: return "🔴 S 危険"
-    if score >= 60: return "🟠 A 注意"
+    if score >= 65: return "🟠 A 注意"
     return "🟡 B やや危険"
 
 def _score_to_rank_short(score: int) -> str:
     if score >= 80: return "🔴S"
-    if score >= 60: return "🟠A"
+    if score >= 65: return "🟠A"
     return "🟡B"
 
 def _model_prob_line(item: dict, kind: str) -> str:
