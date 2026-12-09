@@ -901,6 +901,54 @@ def _order_danger(danger_list: list, model_p1: dict) -> tuple[list, str]:
     return sorted(danger_list, key=key), "model"
 
 
+# 万舟警報の「高配当（3連単50倍以上）の確率」：荒れやすさ u の対数オッズの1変数ロジスティック
+# （2026/9〜11の全レース 13,623件で決めた。9〜10月で決めた式で11月を確かめ、帯ごとの予測と実際がほぼ一致。Project 59）
+HIGH_PAY_A = -0.1392
+HIGH_PAY_B = 0.8079
+
+
+def _high_pay_prob(upset: float) -> float:
+    import math
+    u = min(max(upset, 1e-6), 1 - 1e-6)
+    return 1.0 / (1.0 + math.exp(-(HIGH_PAY_A + HIGH_PAY_B * math.log(u / (1 - u)))))
+
+
+def _apply_model_scores(danger_list: list, upset_list: list, preds: dict, danger_order: str, manshuu_order: str) -> None:
+    """表示の点数を新しいモデルの確率にそろえる（2026-12-09、本人「分かりやすく変更しようか」。Project 59）。
+    並び順・棒グラフ・S/A/Bのランクが一致するように、score を置き換え、元の点数は paper_score に残す。
+    - 危険な1号艇：score＝1号艇が負ける確率（%）。S（80以上）＝負ける確率80%以上。lose_prob にも同じ値。
+    - 万舟警報：high_pay_prob＝高配当（3連単50倍以上）の確率（%）。score はそれを 0〜100 に換算
+      （50%→80＝S、40%→65＝A、30%→50＝B）。
+    その日の並べ方が model のときだけ置き換える（index のときは今までの点数のまま）。"""
+    k = lambda x: (int(x["venue_num"]), int(x["race"]))
+    if danger_order == "model":
+        for d in danger_list:
+            p1 = (preds.get(k(d)) or {}).get("p1")
+            if p1 is None:
+                continue
+            d["paper_score"] = d.get("score")
+            d["lose_prob"] = int(round(100 * (1 - p1)))
+            d["score"] = d["lose_prob"]
+    if manshuu_order == "model":
+        for u in upset_list:
+            up = (preds.get(k(u)) or {}).get("upset")
+            if up is None:
+                continue
+            q = _high_pay_prob(up)
+            u["paper_score"] = u.get("score")
+            u["high_pay_prob"] = int(round(100 * q))
+            u["score"] = int(min(99, max(0, round(50 + (q - 0.30) * 150))))
+
+
+def model_prob_line(item: dict, kind: str) -> str:
+    """投稿・新聞の文に添える確率の1行（無ければ空）。"""
+    if kind == "danger" and item.get("lose_prob") is not None:
+        return f"1号艇が負ける確率 {item['lose_prob']}%"
+    if kind == "manshuu" and item.get("high_pay_prob") is not None:
+        return f"高配当（3連単50倍以上）の確率 {item['high_pay_prob']}%"
+    return ""
+
+
 def _danger_order(x: dict):
     """危険な1号艇の並べ方（2026-12-04、本人の承認。Project 51）：候補（危険の点数 40 以上）の中で、
     直した1着の指数（asahi_paper_rank.json）の1号艇の1着確率が低い順。同じなら危険の点数の高い順。
@@ -1135,6 +1183,7 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     manshuu_sorted, manshuu_order = _order_manshuu(upset_list, {k: v["upset"] for k, v in model_preds.items()})
     danger_sorted, danger_order = _order_danger(danger_list, {k: v["p1"] for k, v in model_preds.items()})
     log.info("危険な1号艇の並べ方: %s（候補 %d件）", danger_order, len(danger_list))
+    _apply_model_scores(danger_list, upset_list, model_preds, danger_order, manshuu_order)
     log.info("万舟警報の並べ方: %s（候補 %d件）", manshuu_order, len(upset_list))
     result = {
         "date":            race_date,
@@ -1230,8 +1279,10 @@ def format_danger_tweet(data: dict) -> str:
         f"【{rank}】{top['venue']}{top['race']}R",
         f"{top['racer']}",
         f"▶ {top['reason']}",
-        "",
     ]
+    if model_prob_line(top, "danger"):
+        lines.append(f"▶ {model_prob_line(top, 'danger')}")
+    lines.append("")
     if stars:
         lines += [
             "── AI評価 ──",
@@ -1312,8 +1363,10 @@ def format_manshuu_tweet(data: dict) -> str:
         f"💰 AI万舟警報 {date_str}",
         "",
         f"【{rank}】{top['venue']}{top['race']}R",
-        "",
     ]
+    if model_prob_line(top, "manshuu"):
+        lines.append(f"▶ {model_prob_line(top, 'manshuu')}")
+    lines.append("")
     for r in reasons[:3]:
         lines.append(r if r.startswith("🔥") else f"🔥 {r}")
     lines.append("")

@@ -65,5 +65,27 @@ class D(unittest.TestCase):
         self.assertEqual(xr._order_danger(L, {})[1], "index")
 
 
+class Scores(unittest.TestCase):
+    def test_apply(self):
+        D = [{"venue_num": 1, "race": 1, "score": 55}, {"venue_num": 2, "race": 2, "score": 70}]
+        M = [{"venue_num": 1, "race": 1, "score": 45}]
+        preds = {(1, 1): {"p1": 0.18, "upset": 0.55}, (2, 2): {"p1": 0.40, "upset": 0.2}}
+        xr._apply_model_scores(D, M, preds, "model", "model")
+        self.assertEqual(D[0]["score"], 82); self.assertEqual(D[0]["paper_score"], 55)
+        self.assertEqual(D[1]["lose_prob"], 60)
+        self.assertTrue(40 <= M[0]["high_pay_prob"] <= 60)
+        self.assertLessEqual(abs(M[0]["score"] - (50 + (M[0]["high_pay_prob"] / 100 - 0.30) * 150)), 1.5)
+        self.assertIn("82%", xr.model_prob_line(D[0], "danger"))
+
+    def test_index_keeps(self):
+        D = [{"venue_num": 1, "race": 1, "score": 55}]
+        xr._apply_model_scores(D, [], {(1, 1): {"p1": 0.2, "upset": 0.5}}, "index", "index")
+        self.assertEqual(D[0]["score"], 55); self.assertNotIn("lose_prob", D[0])
+        self.assertEqual(xr.model_prob_line(D[0], "danger"), "")
+
+    def test_monotone(self):
+        self.assertLess(xr._high_pay_prob(0.2), xr._high_pay_prob(0.4))
+
+
 if __name__ == "__main__":
     unittest.main()

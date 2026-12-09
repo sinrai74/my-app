@@ -76,6 +76,15 @@ def _score_to_rank_short(score: int) -> str:
     if score >= 60: return "🟠A"
     return "🟡B"
 
+def _model_prob_line(item: dict, kind: str) -> str:
+    """新しいモデルの確率の1行（x_ranking.model_prob_line と同じ。読み込めないときは空）。"""
+    try:
+        from x_ranking import model_prob_line
+        return model_prob_line(item, kind)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _format_danger(data: dict) -> str:
     date_str = f"{data['date'][4:6]}/{data['date'][6:8]}"
     items = data.get("danger_boat1", [])
@@ -88,8 +97,12 @@ def _format_danger(data: dict) -> str:
         f"🚨 AI危険艇速報 {date_str}", f"（{_MORNING_NOTICE}）", "",
         f"【{rank}】{top['venue']}{top['race']}R",
         f"{top['racer']}",
-        f"▶ {top['reason']}", "",
+        f"▶ {top['reason']}",
     ]
+    _pl = _model_prob_line(top, "danger")
+    if _pl:
+        lines.append(f"▶ {_pl}")
+    lines.append("")
     if stars:
         lines += [
             "── AI評価 ──",
@@ -138,7 +151,11 @@ def _format_manshuu(data: dict) -> str:
     top = items[0]
     rank = _score_to_rank(top["score"])
     reasons = top.get("key_reason", "").split(" / ")
-    lines = [f"💰 AI万舟警報 {date_str}", f"（{_MORNING_NOTICE}）", "", f"【{rank}】{top['venue']}{top['race']}R", ""]
+    lines = [f"💰 AI万舟警報 {date_str}", f"（{_MORNING_NOTICE}）", "", f"【{rank}】{top['venue']}{top['race']}R"]
+    _pl = _model_prob_line(top, "manshuu")
+    if _pl:
+        lines.append(f"▶ {_pl}")
+    lines.append("")
     for r in reasons[:3]:
         lines.append(r if r.startswith("🔥") else f"🔥 {r}")
     lines.append("")

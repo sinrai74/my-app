@@ -91,28 +91,28 @@ def _generate_editorial(data: dict) -> dict:
         k, d = double_s[0]
         headline_race = f"{d['venue']}{d['race']}R"
         headline_reasons = [
-            f"危険な1号艇 Sランク（危険度{d['score']}）",
-            f"万舟警報 Sランク（荒れ指数{manshuu_keys[k]['score']}）",
+            f"危険な1号艇 Sランク（{_dlabel(d)}）",
+            f"万舟警報 Sランク（{_mlabel(manshuu_keys[k])}）",
             "この2つが重なった唯一のレース",
         ]
     elif double:
         k, d = double[0]
         headline_race = f"{d['venue']}{d['race']}R"
         headline_reasons = [
-            f"危険な1号艇（危険度{d['score']}）",
-            f"万舟警報（荒れ指数{manshuu_keys[k]['score']}）",
+            f"危険な1号艇（{_dlabel(d)}）",
+            f"万舟警報（{_mlabel(manshuu_keys[k])}）",
         ]
     elif s_danger:
         d = s_danger[0]
         headline_race = f"{d['venue']}{d['race']}R"
         headline_reasons = [
-            f"危険な1号艇 Sランク最高危険度{d['score']}",
+            f"危険な1号艇 Sランク（{_dlabel(d)}）",
             f"{d.get('racer', '?')}（{d.get('reason', '')}）",
         ]
     elif all_danger:
         d = all_danger[0]
         headline_race = f"{d['venue']}{d['race']}R"
-        headline_reasons = [f"本日最高危険度{d['score']}"]
+        headline_reasons = [f"本日一番危ない1号艇（{_dlabel(d)}）"]
 
     # 全体サマリー
     summary_parts = []
@@ -271,6 +271,23 @@ def _course_st_html(danger_entry: dict) -> str:
     return f'<div class="course-st-block">{summary}{detail_html}</div>'
 
 
+def _dlabel(d: dict) -> str:
+    """危険な1号艇の点数の表示（新しいモデルの確率があればそれを、無ければ今までの危険度）。"""
+    return f"1号艇が負ける確率{d['lose_prob']}%" if d.get("lose_prob") is not None else f"危険度{d.get('score', 0)}"
+
+
+def _mlabel(u: dict) -> str:
+    """万舟警報の点数の表示（高配当の確率があればそれを、無ければ今までの荒れ指数）。"""
+    return f"高配当の確率{u['high_pay_prob']}%" if u.get("high_pay_prob") is not None else f"荒れ指数{u.get('score', 0)}"
+
+
+def _prob_html(item: dict, kind: str) -> str:
+    """新聞のカードに添える新しいモデルの確率（無ければ空）。"""
+    from x_ranking import model_prob_line
+    t = model_prob_line(item, kind)
+    return f'<div class="rc-reason">🤖 {t}</div>' if t else ""
+
+
 def _section_comment_danger(all_danger: list) -> str:
     if not all_danger:
         return "本日は対象レースがありません。"
@@ -280,7 +297,10 @@ def _section_comment_danger(all_danger: list) -> str:
     venues  = list(dict.fromkeys(d.get("venue","") for d in all_danger[:5]))
     venue_txt = "・".join(venues[:3]) if venues else ""
 
-    lines = [f"本日は危険艇{len(all_danger)}件（Sランク{s_count}件・Aランク{a_count}件）を抽出。平均危険度は{avg_score:.1f}点です。"]
+    if all("lose_prob" in d for d in all_danger):
+        lines = [f"本日は危険艇{len(all_danger)}件（Sランク{s_count}件・Aランク{a_count}件）を抽出。1号艇が負ける確率は平均{avg_score:.0f}%です。"]
+    else:
+        lines = [f"本日は危険艇{len(all_danger)}件（Sランク{s_count}件・Aランク{a_count}件）を抽出。平均危険度は{avg_score:.1f}点です。"]
     if venue_txt:
         lines.append(f"{venue_txt}で1号艇の信頼度低下が目立ち、2〜4号艇に注目です。")
     return " ".join(lines)
@@ -295,7 +315,11 @@ def _section_comment_manshuu(all_manshuu: list) -> str:
     venues  = list(dict.fromkeys(u.get("venue","") for u in all_manshuu[:5]))
     venue_txt = "・".join(venues[:3]) if venues else ""
 
-    lines = [f"本日は万舟候補{len(all_manshuu)}件（Sランク{s_count}件・Aランク{a_count}件）。平均荒れ指数は{avg_score:.1f}点です。"]
+    if all("high_pay_prob" in u for u in all_manshuu):
+        avg_hp = sum(u["high_pay_prob"] for u in all_manshuu) / len(all_manshuu)
+        lines = [f"本日は万舟候補{len(all_manshuu)}件（Sランク{s_count}件・Aランク{a_count}件）。高配当（50倍以上）の確率は平均{avg_hp:.0f}%です。"]
+    else:
+        lines = [f"本日は万舟候補{len(all_manshuu)}件（Sランク{s_count}件・Aランク{a_count}件）。平均荒れ指数は{avg_score:.1f}点です。"]
     if venue_txt:
         lines.append(f"特に{venue_txt}で高配当期待値が高くなっています。")
     return " ".join(lines)
@@ -739,11 +763,11 @@ def _render_condition_section(data: dict) -> str:
 
 BRAND_CRITERIA: dict[str, dict] = {
     "danger": {
-        "condition": "危険度スコア40点以上の1号艇を抽出（展示・ST・モーター・等級・勝率・相手関係の6指標で算出）",
+        "condition": "危険度スコア40点以上の1号艇を候補にし、AIの予測で1号艇が負ける確率の高い順に並べる（ランクは負ける確率：S 80%以上・A 65%以上・B 50%以上）",
         "caution":   "展示タイム未確定の早い時間帯は判定の確度が下がる場合があります。最新の展示情報は締切直前にご確認ください。",
     },
     "manshuu": {
-        "condition": "荒れ指数40点以上のレースを抽出（イン信頼度・実力接近度・ST分散・モーター格差・展示差・気象の6指標で算出）",
+        "condition": "荒れ指数40点以上のレースを候補にし、AIの予測で高配当（3連単50倍以上）になる確率の高い順に並べる（ランクは高配当の確率：S 50%以上・A 40%以上・B 30%以上）",
         "caution":   "荒れ指数はあくまで統計的傾向であり、決まり手や進入の急変までは予測できません。",
     },
     "motor_hot": {
@@ -1351,6 +1375,7 @@ def generate_html(data: dict, output_path: str) -> None:
     {_badges}
   </div>
   <div class="rc-reason">{d.get('reason','')}</div>
+  {_prob_html(d, "danger")}
   <div class="breakdown">{bars}</div>
   {_featured_boats_html(d)}
   <div class="rc-comment">💬 {comment}</div>
@@ -1377,6 +1402,7 @@ def generate_html(data: dict, output_path: str) -> None:
     <span class="rc-racer">注目: {u.get('key_racer','')}</span>
     {_badges}
   </div>
+  {_prob_html(u, "manshuu")}
   {reason_html}
   <div class="rc-comment">💬 {_manshuu_comment(u)}</div>
 </div>"""
