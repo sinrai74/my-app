@@ -194,6 +194,8 @@ def generate_danger_image(data: dict, output_path: str) -> None:
                   f"{d.get('venue','')}{d.get('race','')}R",
                   font=font_row, fill=C_WHITE)
         draw.text((360, y1), d.get("racer", "?"), font=font_row, fill=C_WHITE)
+        if d.get("lose_prob") is not None:   # 新しいモデルの「1号艇が負ける確率」（2026-12-09、Project 59）
+            draw.text((1085, y1), f"{d['lose_prob']}%", font=font_row, fill=sc)
 
         # ── 2行目: TOP3のみ ★ + 理由 ──────────────────
         if is_top3:
@@ -229,6 +231,9 @@ def generate_danger_image(data: dict, output_path: str) -> None:
         y += ROW_H_SLIM
 
     _draw_rect(draw, 0, y, IMG_W, FOOTER_H, C_FOOTER)
+    if any(d.get("lose_prob") is not None for d in items[:10]):
+        draw.text((20, y + 8), "％＝AIが予想する「1号艇が負ける（1着以外）確率」",
+                  font=_get_font(20), fill=C_GRAY)
     img.save(output_path)
     log.info("[画像] 保存: %s", output_path)
 
@@ -326,6 +331,8 @@ def _draw_manshuu_block(data: dict, output_path: str,
         draw.text((175, y + 6),
                   f"{u.get('venue','')}{u.get('race','')}R",
                   font=font_row, fill=C_WHITE)
+        if u.get("high_pay_prob") is not None:   # 高配当（3連単50倍以上）の確率（2026-12-09、Project 59）
+            draw.text((900, y + 6), f"高配当の確率 {u['high_pay_prob']}%", font=font_row, fill=sc)
 
         key_racer  = u.get("key_racer",  "")
         key_reason = u.get("key_reason", "")
