@@ -348,7 +348,7 @@ class TestPaperCompare(unittest.TestCase):
 class TestAllRaces(unittest.TestCase):
     @unittest.skipUnless(HAS_BS4, "bs4 が無い")
     def test_all_races_m3_only_and_stop_on_first_refusal(self):
-        """12/4〜1/3 は全レースの締切3分前の3連単だけを取る（印の無いレースは直前情報・2連単・10分前は取らない）。拒否が続いたら止める。"""
+        """12/4〜1/3 は全レースの締切3分前の3連単と直前情報を取る（印の無いレースは2連単・10分前は取らない。直前情報は 12/9 から全レース）。拒否が続いたら止める。"""
         from tests.asahi_ai.test_odds import page
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "predictions" / "2026" / "2026-12-05.jsonl"
@@ -371,8 +371,8 @@ class TestAllRaces(unittest.TestCase):
             marked = len(odds_capture.targets(p))
             self.assertEqual(st["targets"], 30)
             self.assertEqual(st["planned"], marked * 2 + (30 - marked))
-            self.assertEqual(st.get("beforeinfo", 0), marked)
-            self.assertEqual(st.get("odds2", 0), marked)
+            self.assertEqual(st.get("beforeinfo", 0), 30)             # 直前情報は全レース（12/9 から）
+            self.assertEqual(st.get("odds2", 0), marked)               # 2連単・2連複は印のレースだけ
             # 1回目の拒否で止める
             calls = []
             def fetch(url):

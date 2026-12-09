@@ -320,7 +320,9 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
         stats["captured"] += rec["capture_status"] == "ok"
         stats["failed"] += rec["capture_status"] != "ok"
         _save_and_push(data, out_of((at, label, t, closed)), rec)
-        if label == "m3" and status not in BLOCK_CODES and t["flags"] != ["all"]:   # 直前情報（展示タイム・展示の進入と ST・気象）の原本。解析はあとで手元で行う（Project 21）
+        # 直前情報（展示タイム・展示の進入と ST・気象）の原本と直前の予測（Project 21）。
+        # 2026-12-09 から全レースの分も取る（本人の承認 15:09「どちらも行う」、約 +110回/日、Project 59）。
+        if label == "m3" and status not in BLOCK_CODES and refused < BLOCK_AFTER:
             bpath = data / "beforeinfo" / str(day.year) / day.isoformat() / f"{rid}_m3.html.gz"
             if not bpath.exists():
                 sleep(max(0.0, INTERVAL - (time.time() - last)))
@@ -338,7 +340,7 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
             # 2連単・2連複のオッズ（同じ1ページ）。締切3分前だけ（本人の判断 11/30 16:34、アクセスは約 +44回/日）。
             # 表の形はまだ確かめていないので、原本を保存して解析はあとで手元で行う
             tpath = data / "odds2" / str(day.year) / day.isoformat() / f"{rid}_m3.html.gz"
-            if not tpath.exists() and refused < BLOCK_AFTER:
+            if t["flags"] != ["all"] and not tpath.exists() and refused < BLOCK_AFTER:   # 2連単・2連複は印のレースだけ（本人 12/7「A」）
                 sleep(max(0.0, INTERVAL - (time.time() - last)))
                 tstatus, thtml, _ = odds.fetch_html(f"{ODDS2TF}?rno={int(rid[10:12])}&jcd={rid[8:10]}&hd={rid[:8]}")
                 last = time.time()
