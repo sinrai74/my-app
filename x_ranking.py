@@ -826,7 +826,12 @@ MANSHUU_TOP_N_TRI = 20
 
 
 def _fetch_model_upset(race_date: str, opener=None) -> dict:
-    """新しいモデルの「荒れやすさ」（1 − 3連単の上位20通りの確率の合計）を {(場, レース): 値} で返す（2026-12-05、本人の承認。Project 58・49）。
+    """新しいモデルの「荒れやすさ」（1 − 3連単の上位20通りの確率の合計）を {(場, レース): 値} で返す（2026-12-05、本人の承認。Project 58・49）。"""
+    return {k: v["upset"] for k, v in _fetch_model_preds(race_date, opener).items()}
+
+
+def _fetch_model_preds(race_date: str, opener=None) -> dict:
+    """新しいモデルの朝の予測から {(場, レース): {"upset": 荒れやすさ, "p1": 1号艇の1着確率}} を返す（2026-12-09）。
     非公開の asahi-ai-data の朝の予測を読む。鍵が無い・予測がまだ無い・読めないときは空。
     公開のログに中身を出さないため、レースや値は表示しない。締切より後の予測は使わない。"""
     import urllib.request
@@ -853,7 +858,9 @@ def _fetch_model_upset(race_date: str, opener=None) -> dict:
             rid = str(x["race_id"])
             if rid[:8] != race_date:
                 continue
-            out[(int(rid[8:10]), int(rid[10:12]))] = 1.0 - sum(sorted(x["tri"])[-MANSHUU_TOP_N_TRI:])
+            out[(int(rid[8:10]), int(rid[10:12]))] = {
+                "upset": 1.0 - sum(sorted(x["tri"])[-MANSHUU_TOP_N_TRI:]),
+                "p1": float(x["p_win"][0]) if x.get("p_win") else None}
         except Exception:  # noqa: BLE001
             continue
     return out
@@ -874,6 +881,24 @@ def _order_manshuu(upset_list: list, model_upset: dict) -> tuple[list, str]:
         v = model_upset.get((int(u["venue_num"]), int(u["race"])))
         return (0 if v is not None else 1, -(v or 0.0), -u["score"])
     return sorted(upset_list, key=key), "model"
+
+
+def _order_danger(danger_list: list, model_p1: dict) -> tuple[list, str]:
+    """危険な1号艇の並べ方（2026-12-09、本人の承認「切り替えよう」。Project 49・59）：
+    候補（危険の点数 40 以上）の中で、新しいモデルの1号艇の1着確率が低い順。11/23〜12/8 の比較で上位10件の
+    1号艇の負けが 新聞の順 71%（104/147）→ 新しいモデルの順 78%（116/148）。
+    朝の予測がまだ無い・候補の8割に値が無いときは、今までどおり直した指数の順（_danger_order）にする。"""
+    by_index = sorted(danger_list, key=_danger_order)
+    if not danger_list or not model_p1:
+        return by_index, "index"
+    k = lambda d: (int(d["venue_num"]), int(d["race"]))
+    have = [d for d in danger_list if model_p1.get(k(d)) is not None]
+    if len(have) < 0.8 * len(danger_list):
+        return by_index, "index"
+    def key(d):
+        v = model_p1.get(k(d))
+        return (0 if v is not None else 1, v if v is not None else 0.0, _danger_order(d))
+    return sorted(danger_list, key=key), "model"
 
 
 def _danger_order(x: dict):
@@ -1106,17 +1131,21 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
                 "new_2rate":     round(new_2rate,  1) if new_2rate  is not None else None,
             })
 
-    manshuu_sorted, manshuu_order = _order_manshuu(upset_list, _fetch_model_upset(race_date))
+    model_preds = _fetch_model_preds(race_date)
+    manshuu_sorted, manshuu_order = _order_manshuu(upset_list, {k: v["upset"] for k, v in model_preds.items()})
+    danger_sorted, danger_order = _order_danger(danger_list, {k: v["p1"] for k, v in model_preds.items()})
+    log.info("危険な1号艇の並べ方: %s（候補 %d件）", danger_order, len(danger_list))
     log.info("万舟警報の並べ方: %s（候補 %d件）", manshuu_order, len(upset_list))
     result = {
         "date":            race_date,
-        "danger_boat1":    sorted(danger_list, key=_danger_order)[:10],
+        "danger_boat1":    danger_sorted[:10],
+        "danger_order":    danger_order,    # model：新しいモデルの順 / index：直した指数の順（朝の予測がまだ無かった）
         "hot_motor":       sorted(hot_list,    key=lambda x: -x["score"])[:20],
         "manshuu_alert":   manshuu_sorted[:10],
         "manshuu_order":   manshuu_order,   # model：新しいモデルの順 / index：荒れ指数の順（朝の予測がまだ無かった）
         "awakening_motor": sorted(awake_list,  key=lambda x: -x["score"])[:10],
         # note用: スコア40以上の全レース（ランク問わず）
-        "all_danger":      sorted(danger_list, key=_danger_order),
+        "all_danger":      danger_sorted,   # 新聞・AI成績の上位10件もこの順（Project 59）
         "all_manshuu":     manshuu_sorted,   # 新聞・AI成績の上位10件もこの順（Project 58）
         # 出走表の元と日付（後から「どの出走表で作ったか」を確かめるため。独立の精査 12/3 の B8）
         "program_source":    "official_b" if any(p.get("_source") == "official_b" for p in programs) else "openapi",

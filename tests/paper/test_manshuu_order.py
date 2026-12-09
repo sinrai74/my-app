@@ -37,8 +37,32 @@ class T(unittest.TestCase):
         finally:
             del os.environ["ASAHI_DATA_TOKEN"]
         self.assertEqual(list(got), [(1, 1)])   # 締切後の予測は使わない
+        os.environ["ASAHI_DATA_TOKEN"] = "x"
+        try:
+            full = xr._fetch_model_preds("20261205", opener=lambda req, timeout: R(body))
+        finally:
+            del os.environ["ASAHI_DATA_TOKEN"]
+        self.assertIsNone(full[(1, 1)]["p1"])   # p_win が無い行は None
         self.assertAlmostEqual(got[(1, 1)], 1 - 20 / 120)
         self.assertEqual(xr._fetch_model_upset("20261205"), {})   # 鍵が無い
+
+
+class D(unittest.TestCase):
+    def d(self, vn, r, s, t1):
+        return {"venue_num": vn, "race": r, "score": s, "rank_index": {1: {"top1": t1}}}
+
+    def test_model_order(self):
+        L = [self.d(1, 1, 90, 0.2), self.d(2, 3, 50, 0.5), self.d(3, 5, 70, 0.3)]
+        out, how = xr._order_danger(L, {(1, 1): 0.4, (2, 3): 0.1, (3, 5): 0.3})
+        self.assertEqual(how, "model")
+        self.assertEqual([x["race"] for x in out], [3, 5, 1])
+
+    def test_fallback(self):
+        L = [self.d(1, 1, 90, 0.2), self.d(2, 3, 50, 0.5), self.d(3, 5, 70, 0.3)]
+        out, how = xr._order_danger(L, {(1, 1): 0.4})
+        self.assertEqual(how, "index")
+        self.assertEqual([x["race"] for x in out], [1, 5, 3])   # 直した指数の1号艇1着確率が低い順
+        self.assertEqual(xr._order_danger(L, {})[1], "index")
 
 
 if __name__ == "__main__":
