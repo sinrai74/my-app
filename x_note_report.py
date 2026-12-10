@@ -1312,8 +1312,12 @@ def generate_html(data: dict, output_path: str) -> None:
     # INDEX/イチオシ/TOP5/CSVは all_danger / all_manshuu（全件）を使い続ける。
     DANGER_DISPLAY_LIMIT  = 20
     MANSHUU_DISPLAY_LIMIT = 10
-    danger_display  = sorted(all_danger,  key=lambda x: -x.get("score", 0))[:DANGER_DISPLAY_LIMIT]
-    manshuu_display = sorted(all_manshuu, key=lambda x: -x.get("score", 0))[:MANSHUU_DISPLAY_LIMIT]
+    # 2026-12-11（本人の承認 02:34）：新しいモデルの確率が付いた日は、Bランク以下（score 65未満＝負ける確率65%未満・
+    # 高配当の確率40%未満）を記事に載せない。確率が無い日（今までの点数）はこれまでどおり。
+    _shown_d = [x for x in all_danger  if "lose_prob" not in x or x.get("score", 0) >= 65]
+    _shown_m = [x for x in all_manshuu if "high_pay_prob" not in x or x.get("score", 0) >= 65]
+    danger_display  = sorted(_shown_d, key=lambda x: -x.get("score", 0))[:DANGER_DISPLAY_LIMIT]
+    manshuu_display = sorted(_shown_m, key=lambda x: -x.get("score", 0))[:MANSHUU_DISPLAY_LIMIT]
 
     # 新セクション用データ（INDEX/イチオシ/TOP5で共有・全件ベース）
     race_index_data    = _build_race_index(data)   # (sorted_index, brand_counts, race_scores)
