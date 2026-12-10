@@ -201,14 +201,14 @@ def generate_danger_image(data: dict, output_path: str) -> None:
         if is_top3:
             stars = d.get("stars", {})
             y2 = y + 40
-            if stars:
-                star_text = (
-                    f"ST {stars.get('ST','')}"
-                    f"  機力 {stars.get('機力','')}"
-                    f"  近況 {stars.get('近況','')}"
-                    f"  相手 {stars.get('相手','')}"
-                )
-                draw.text((22, y2), star_text, font=font_star, fill=(180, 180, 255))
+            # ★は「多いほど良い」と読まれて分かりにくいので、はっきり不利な項目（★4つ以上）だけ言葉で（2026-12-11）
+            try:
+                from x_ranking import star_worries
+                worries = star_worries(stars) if stars else []
+            except Exception:  # noqa: BLE001
+                worries = []
+            if worries:
+                draw.text((22, y2), "1号艇の不安：" + "・".join(worries), font=font_rsn, fill=(255, 170, 120))
             else:
                 reason = d.get("reason", "")
                 draw.text((22, y2), reason, font=font_rsn, fill=C_YELLOW)

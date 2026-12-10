@@ -423,6 +423,19 @@ def _danger_reason(boat1: Optional[BoatInfo], all_boats: list[BoatInfo]) -> str:
 # B. AI評価軸★を算出する関数
 # ══════════════════════════════════════════════════════
 
+STAR_WORDS = {"ST": "スタート遅め", "機力": "モーター弱め", "近況": "近況不調", "相手": "相手が強い"}
+
+
+def star_worries(stars: dict) -> list[str]:
+    """★の評価（★が多い＝1号艇に不利）から、はっきり不利な項目（★4つ以上）だけを言葉で返す（2026-12-11、本人の判断：
+    ★は「多いほど良い」と読まれて分かりにくいため、画像・投稿は言葉にする）。"""
+    out = []
+    for k, w in STAR_WORDS.items():
+        if str(stars.get(k, "")).count("★") >= 4:
+            out.append(w)
+    return out
+
+
 def _calc_stars(boat1: Optional[BoatInfo], all_boats: list[BoatInfo]) -> dict[str, str]:
     """
     B. AI評価軸を★1〜5で返す
@@ -1294,15 +1307,9 @@ def format_danger_tweet(data: dict) -> str:
     if model_prob_line(top, "danger"):
         lines.append(f"▶ {model_prob_line(top, 'danger')}")
     lines.append("")
-    if stars:
-        lines += [
-            "── AI評価 ──",
-            f"ST　　{stars.get('ST',  '★★★☆☆')}",
-            f"機力　{stars.get('機力', '★★★☆☆')}",
-            f"近況　{stars.get('近況', '★★★☆☆')}",
-            f"相手　{stars.get('相手', '★★★☆☆')}",
-            "",
-        ]
+    worries = star_worries(stars) if stars else []
+    if worries:
+        lines += ["── 1号艇の不安 ──", "⚠ " + "・".join(worries), ""]
 
     if len(items) > 1:
         lines.append("── 他の注目レース ──")

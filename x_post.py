@@ -103,15 +103,13 @@ def _format_danger(data: dict) -> str:
     if _pl:
         lines.append(f"▶ {_pl}")
     lines.append("")
-    if stars:
-        lines += [
-            "── AI評価 ──",
-            f"ST　　{stars.get('ST',  '★★★☆☆')}",
-            f"機力　{stars.get('機力', '★★★☆☆')}",
-            f"近況　{stars.get('近況', '★★★☆☆')}",
-            f"相手　{stars.get('相手', '★★★☆☆')}",
-            "",
-        ]
+    try:   # ★はやめて、はっきり不利な項目だけ言葉で（2026-12-11、x_ranking.star_worries と同じ）
+        from x_ranking import star_worries
+        worries = star_worries(stars) if stars else []
+    except Exception:  # noqa: BLE001
+        worries = []
+    if worries:
+        lines += ["── 1号艇の不安 ──", "⚠ " + "・".join(worries), ""]
     if len(items) > 1:
         lines.append("── 他の注目レース ──")
         for d in items[1:6]:

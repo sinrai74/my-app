@@ -83,6 +83,11 @@ class Scores(unittest.TestCase):
         self.assertEqual(D[0]["ticket_candidates"]["model_top10"], ["2-1-3", "3-2-1"])
         self.assertEqual(D[0]["ticket_candidates"]["all_top10"], ["1-2-3"])   # 元の10点は残す
 
+    def test_star_worries(self):
+        self.assertEqual(xr.star_worries({"ST": "★★★★★", "機力": "★★☆☆☆", "近況": "★★★☆☆", "相手": "★★★★☆"}),
+                         ["スタート遅め", "相手が強い"])
+        self.assertEqual(xr.star_worries({"ST": "★★★☆☆"}), [])
+
     def test_index_keeps(self):
         D = [{"venue_num": 1, "race": 1, "score": 55}]
         xr._apply_model_scores(D, [], {(1, 1): {"p1": 0.2, "upset": 0.5}}, "index", "index")
