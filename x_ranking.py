@@ -823,6 +823,8 @@ def _ticket_candidates(rank_index: dict, table: dict | None) -> dict:
 
 
 MANSHUU_TOP_N_TRI = 20
+# 新しいモデルの予測の 3連単 tri の並び（asahi_ai.tickets.PERMS と同じ：1-2-3, 1-2-4, …）
+MODEL_PERMS = ["-".join(map(str, p)) for p in __import__("itertools").permutations(range(1, 7), 3)]
 
 
 def _fetch_model_upset(race_date: str, opener=None) -> dict:
@@ -858,9 +860,12 @@ def _fetch_model_preds(race_date: str, opener=None) -> dict:
             rid = str(x["race_id"])
             if rid[:8] != race_date:
                 continue
+            tri = x["tri"]
+            top10 = [MODEL_PERMS[i] for i in sorted(range(len(tri)), key=lambda i: -tri[i])[:10]] if len(tri) == 120 else []
             out[(int(rid[8:10]), int(rid[10:12]))] = {
-                "upset": 1.0 - sum(sorted(x["tri"])[-MANSHUU_TOP_N_TRI:]),
-                "p1": float(x["p_win"][0]) if x.get("p_win") else None}
+                "upset": 1.0 - sum(sorted(tri)[-MANSHUU_TOP_N_TRI:]),
+                "p1": float(x["p_win"][0]) if x.get("p_win") else None,
+                "top10": top10}
         except Exception:  # noqa: BLE001
             continue
     return out
@@ -923,6 +928,9 @@ def _apply_model_scores(danger_list: list, upset_list: list, preds: dict, danger
     k = lambda x: (int(x["venue_num"]), int(x["race"]))
     if danger_order == "model":
         for d in danger_list:
+            top10 = (preds.get(k(d)) or {}).get("top10")
+            if top10:   # 新聞の AIの買い目（2026-12-11、本人「承認」。元の all_top10 は R8・R13 の記録用にそのまま残す）
+                d.setdefault("ticket_candidates", {})["model_top10"] = list(top10)
             p1 = (preds.get(k(d)) or {}).get("p1")
             if p1 is None:
                 continue

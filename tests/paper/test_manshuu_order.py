@@ -77,6 +77,12 @@ class Scores(unittest.TestCase):
         self.assertLessEqual(abs(M[0]["score"] - (50 + (M[0]["high_pay_prob"] / 100 - 0.30) * 150)), 1.5)
         self.assertIn("82%", xr.model_prob_line(D[0], "danger"))
 
+    def test_model_top10_tickets(self):
+        D = [{"venue_num": 1, "race": 1, "score": 55, "ticket_candidates": {"all_top10": ["1-2-3"]}}]
+        xr._apply_model_scores(D, [], {(1, 1): {"p1": 0.2, "upset": 0.5, "top10": ["2-1-3", "3-2-1"]}}, "model", "index")
+        self.assertEqual(D[0]["ticket_candidates"]["model_top10"], ["2-1-3", "3-2-1"])
+        self.assertEqual(D[0]["ticket_candidates"]["all_top10"], ["1-2-3"])   # 元の10点は残す
+
     def test_index_keeps(self):
         D = [{"venue_num": 1, "race": 1, "score": 55}]
         xr._apply_model_scores(D, [], {(1, 1): {"p1": 0.2, "upset": 0.5}}, "index", "index")
