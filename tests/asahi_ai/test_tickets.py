@@ -113,3 +113,18 @@ class TestR8(unittest.TestCase):
         x["ticket_candidates"]["fav_odds_est"] = 31.0
         t = tickets.from_paper(d, d["date"])
         self.assertNotIn("r8_fav26_30_ai10", t[next(iter(t))]["tickets"])
+
+
+class TestModel10(unittest.TestCase):
+    def test_model_top10_recorded_and_paper_kept(self):
+        """新聞に載せる新しいモデルの10点は paper_model10 に、元の all_top10 は paper_ai10 のまま（R8・R13 用）。"""
+        from asahi_ai import tickets
+        from tests.asahi_ai.test_tickets import rc
+        d = rc()
+        x = d["all_danger"][0]
+        x["ticket_candidates"] = {"all_top10": ["1-2-3"], "model_top10": ["2-1-3", "3-1-2"], "fav_odds_est": 27.5}
+        t = tickets.from_paper(d, d["date"])
+        tk = t[next(iter(t))]["tickets"]
+        self.assertEqual(tk["paper_model10"], ["2-1-3", "3-1-2"])
+        self.assertEqual(tk["paper_ai10"], ["1-2-3"])
+        self.assertEqual(tk["r8_fav26_30_ai10"], ["1-2-3"])

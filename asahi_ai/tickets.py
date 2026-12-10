@@ -71,6 +71,8 @@ def from_paper(rc: dict, ds: str, racers: dict[str, dict[int, str]] | None = Non
         tc = x.get("ticket_candidates") or {}
         if tc.get("all_top10"):   # 新聞の AI の買い目（上位10点、12/4 から。Project 50）
             out[rid]["tickets"]["paper_ai10"] = list(tc["all_top10"])
+        if tc.get("model_top10"):   # 新聞に載せる AI の買い目：新しいモデルの上位10点（2026-12-11 から、本人の承認。Project 61）
+            out[rid]["tickets"]["paper_model10"] = list(tc["model_top10"])
         if tc.get("no1_top10"):   # 参考：1号艇の1着を除く上位10点
             out[rid]["tickets"]["paper_ai10_no1"] = list(tc["no1_top10"])
         if tc.get("fav_odds_est") is not None:   # 事前登録 R8：本命の目安が 26〜30倍のレースの AIの10点（Project 53）
@@ -96,7 +98,7 @@ def score(data_dir: Path, day, payouts: list[dict], completed: set[str],
     done = completed
     fetched = (rec.get("paper_fetched_at") or "")[:16].replace("T", " ")
     res = {name: {"races": 0, "tickets": 0, "hits": 0, "bet": 0, "pay": 0, "payouts": []}
-           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal", "paper_ai10", "paper_ai10_no1", "paper_ai10_x", "r8_fav26_30_ai10"]}
+           for name in list(RULES) + ["paper_18_ev", "paper_18_ev_cal", "paper_ai10", "paper_ai10_no1", "paper_ai10_x", "r8_fav26_30_ai10", "paper_model10"]}
     _calib: dict = {}
 
     def calib_for(p):
