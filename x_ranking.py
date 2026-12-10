@@ -1003,6 +1003,7 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
             continue
         vn, rno = int(vn), int(rno)
         venue_name = VENUE_NAMES.get(vn, f"場{vn}")
+        close_time = str(prog.get("race_closed_at") or "")[11:16]   # 締切予定の時刻 HH:MM（2026-12-11、本人の依頼）
 
         boats = _extract_boats_from_program(prog)
         if not boats:
@@ -1069,6 +1070,7 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
 
             danger_list.append({
                 "venue":        venue_name,
+                "close_time":   close_time,
                 "venue_num":    vn,
                 "race":         rno,
                 "score":        d_score,
@@ -1104,6 +1106,7 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
             key_racer, key_reason = _pick_key_racer(boats, boat1)
             upset_list.append({
                 "venue":      venue_name,
+                "close_time":   close_time,
                 "venue_num":  vn,
                 "race":       rno,
                 "score":      u_score,

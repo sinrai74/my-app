@@ -288,6 +288,12 @@ def _prob_html(item: dict, kind: str) -> str:
     return f'<div class="rc-reason">🤖 {t}</div>' if t else ""
 
 
+def _tm(item: dict, fmt: str = " 締切{t}") -> str:
+    """レース名の横に添える締切予定の時刻（無ければ空。2026-12-11、本人の依頼）。"""
+    t = item.get("close_time") or ""
+    return fmt.format(t=t) if t else ""
+
+
 def _section_comment_danger(all_danger: list) -> str:
     if not all_danger:
         return "本日は対象レースがありません。"
@@ -1375,7 +1381,7 @@ def generate_html(data: dict, output_path: str) -> None:
 <div class="race-card {rank_cls}" id="{_anchor}">
   <div class="rc-header">
     <span class="badge {rank_cls}">{rank_label(score)}</span>
-    <strong class="rc-name">{d.get('venue','')}{d.get('race','')}R</strong>
+    <strong class="rc-name">{d.get('venue','')}{d.get('race','')}R</strong>{_tm(d, ' <span style="font-size:0.8em;color:#888">締切 {t}</span>')}
     <span class="rc-racer">{d.get('racer','?')} {d.get('racer_class','')}{' <span class=\"local-badge\">🏠地元</span>' if d.get('is_local') else ''}</span>
     {_badges}
   </div>
@@ -1403,7 +1409,7 @@ def generate_html(data: dict, output_path: str) -> None:
 <div class="race-card {rank_cls}" id="{_anchor_m}">
   <div class="rc-header">
     <span class="badge {rank_cls}">{rank_label(score)}</span>
-    <strong class="rc-name">{u.get('venue','')}{u.get('race','')}R</strong>
+    <strong class="rc-name">{u.get('venue','')}{u.get('race','')}R</strong>{_tm(u, ' <span style="font-size:0.8em;color:#888">締切 {t}</span>')}
     <span class="rc-racer">注目: {u.get('key_racer','')}</span>
     {_badges}
   </div>
@@ -2024,7 +2030,7 @@ def generate_pdf(html_path: str, pdf_path: str) -> bool:
             draw.rectangle([12, y[0]+14, 54, y[0]+48], fill=rc)
             draw.text((18, y[0]+16), rl, font=fmd, fill=C_WHITE)
             # レース名
-            race_t = f"{d.get('venue','')}{d.get('race','')}R"
+            race_t = f"{d.get('venue','')}{d.get('race','')}R{_tm(d, ' {t}')}"
             draw.text((64, y[0]+10), race_t, font=fbig, fill=C_WHITE)
             # 選手名・等級
             racer_t = f"{d.get('racer','?')} {d.get('racer_class','')}"
@@ -2044,7 +2050,7 @@ def generate_pdf(html_path: str, pdf_path: str) -> bool:
             draw.rectangle([0, y[0], 4, y[0]+62], fill=rc)
             draw.rectangle([12, y[0]+14, 54, y[0]+48], fill=rc)
             draw.text((18, y[0]+16), rl, font=fmd, fill=C_WHITE)
-            race_t = f"{u.get('venue','')}{u.get('race','')}R"
+            race_t = f"{u.get('venue','')}{u.get('race','')}R{_tm(u, ' {t}')}"
             draw.text((64, y[0]+10), race_t, font=fbig, fill=C_WHITE)
             key_racer = u.get("key_racer", "")
             draw.text((64, y[0]+38), f"注目: {key_racer}", font=fxs, fill=C_GRAY)
@@ -2229,7 +2235,7 @@ def generate_markdown(data: dict, output_path: str) -> None:
     ]
     for d in danger_display:
         rank = rank_of(d.get("score", 0))
-        lines.append(f"### {rank}ランク {d.get('venue','')}{d.get('race','')}R　{d.get('racer','?')}")
+        lines.append(f"### {rank}ランク {d.get('venue','')}{d.get('race','')}R{_tm(d, '（締切{t}）')}　{d.get('racer','?')}")
         lines.append(f"- 理由: {d.get('reason','')}")
         lines.append("")
 
@@ -2243,7 +2249,7 @@ def generate_markdown(data: dict, output_path: str) -> None:
     ]
     for u in manshuu_display:
         rank = rank_of(u.get("score", 0))
-        lines.append(f"### {rank}ランク {u.get('venue','')}{u.get('race','')}R")
+        lines.append(f"### {rank}ランク {u.get('venue','')}{u.get('race','')}R{_tm(u, '（締切{t}）')}")
         lines.append(f"- 注目: {u.get('key_racer','')}")
         lines.append(f"- 理由: {u.get('key_reason','').replace(chr(0x1F525)+' ', '')}")
         lines.append("")
