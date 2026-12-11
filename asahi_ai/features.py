@@ -93,6 +93,9 @@ def _asof(target: pd.DataFrame, cum: pd.DataFrame, keys: list[str], on: str) -> 
     return m.set_index("_row")[SUM_COLS].reindex(target["_row"]).fillna(0).to_numpy()
 
 
+RV7_SHRINK_K = 4.0
+
+
 def window_features(target: pd.DataFrame, h: pd.DataFrame, lag: int) -> pd.DataFrame:
     """target：1艇1行（race_id・date・venue・lane・racer_no・motor_no）。"""
     t = target.copy()
@@ -132,6 +135,14 @@ def window_features(target: pd.DataFrame, h: pd.DataFrame, lag: int) -> pd.DataF
     # 今節の調子：今節 − ふだん（1年）。マイナス＝今節の方が早い（Project 56）
     out["rv7_st_vs"] = np.asarray(out["rv7_st"]) - np.asarray(out["r365_st"])
     out["rv7_strank_vs"] = np.asarray(out["rv7_strank"]) - np.asarray(out["r365_strank"])
+    # 今節（同じ場の7日）の率は出走数が少ないと大きくぶれるので、ふだん（1年）に寄せる：(n·今節 + K·ふだん)/(n+K)、K=4
+    # （2026-12-11、本人「よろしく」。2つの期間で3連単 −0.0003・−0.0007、Project 62）
+    n7 = np.nan_to_num(np.asarray(out["rv7_n"], dtype="float64"))
+    for a, b in (("rv7_win", "r365_win"), ("rv7_top2", "r365_top2"), ("rv7_top3", "r365_top3"), ("rv7_fin", "r365_fin")):
+        prior = pd.Series(np.asarray(out[b], dtype="float64"))
+        prior = prior.fillna(prior.mean()).to_numpy()
+        cur = pd.Series(np.asarray(out[a], dtype="float64")).fillna(pd.Series(prior)).to_numpy()
+        out[a] = ((n7 * cur + RV7_SHRINK_K * prior) / (n7 + RV7_SHRINK_K)).astype("float32")
     # 前に走った日からの日数（休み明け）。lag の日までの最後の出走日
     last = h[["racer_no", "date"]].drop_duplicates().rename(columns={"date": "_last"})
     last["_end"] = last["_last"]
