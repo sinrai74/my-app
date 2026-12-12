@@ -926,10 +926,15 @@ def _build_race_index(data: dict) -> tuple:
     return sorted_index, brand_counts, race_scores
 
 
+# 2026-12-12：記事に危険艇カードを載せたレース（generate_html が設定）。None のときは今までどおり。
+_DANGER_CARD_KEYS = None
+
+
 def _anchor_for(venue, race, brands) -> str:
     """互換用: 優先順位 danger > manshuu でジャンプ先アンカーを1つ返す"""
     base = _race_anchor(venue, race)
-    if "danger" in brands:
+    if "danger" in brands and (_DANGER_CARD_KEYS is None or (venue, race) in _DANGER_CARD_KEYS
+                               or "manshuu" not in brands):
         return base
     if "manshuu" in brands:
         return base + "-manshuu"
@@ -1328,11 +1333,15 @@ def generate_html(data: dict, output_path: str) -> None:
     _rank_keys = {k for k, _ in sorted(race_index_data[2].items(),
                                        key=lambda kv: -kv[1]["match_index"])[:10]}
     _shown = {(d.get("venue", ""), d.get("race", "")) for d in danger_display}
+    # 2026-12-12（本人の承認）：ここでも Bランク以下（確率が付いた日の score 65未満）は足さない。
+    # そのレースのランキングのリンクは万舟のカードへ（_anchor_for）。
     danger_display = danger_display + [
-        d for d in sorted(all_danger, key=lambda x: -x.get("score", 0))
+        d for d in sorted(_shown_d, key=lambda x: -x.get("score", 0))
         if (d.get("venue", ""), d.get("race", "")) in _rank_keys
         and (d.get("venue", ""), d.get("race", "")) not in _shown
     ]
+    global _DANGER_CARD_KEYS
+    _DANGER_CARD_KEYS = {(d.get("venue", ""), d.get("race", "")) for d in danger_display}
     venue_conditions    = calc_venue_conditions(data)
     dashboard_data      = build_dashboard(data, venue_conditions)
     dashboard_section   = _render_dashboard_section(data, dashboard_data)
