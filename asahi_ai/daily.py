@@ -280,7 +280,12 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
         pdir = data_dir / "programs" / str(d.year)
         pdir.mkdir(parents=True, exist_ok=True)
         (pdir / f"{d.isoformat()}.json").write_bytes(body)
-        races, entries, issues = morning.to_tables(body, d)
+        try:
+            races, entries, issues = morning.to_tables(body, d)
+        except Exception as e:  # noqa: BLE001
+            # 朝の番組表の形が想定と違うときは止まらずに公式 B に切り替える（2026-12-13 の朝、空の値で止まった）
+            print(f"MORNING_PROGRAM_PARSE_ERROR {type(e).__name__}: {e}", flush=True)
+            races, entries, issues = pd.DataFrame(), pd.DataFrame(), [{"level": "stop", "check": "morning_parse_error"}]
         if races.empty or any(i["level"] == "stop" for i in issues):
             # 朝の番組表が空・日付違い・壊れているときも公式 B に切り替える（独立の点検 12/3 の中2、Project 46）
             races = None

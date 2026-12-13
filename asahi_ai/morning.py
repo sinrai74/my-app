@@ -41,15 +41,25 @@ def to_tables(body: bytes, d: dt.date) -> tuple[pd.DataFrame, pd.DataFrame, list
         if str(p.get("race_date")) != d.isoformat():
             issues.append({"level": "stop", "check": "morning_date", "detail": p.get("race_date")})
             continue
+        if p.get("race_stadium_number") is None or p.get("race_number") is None:
+            # 場・レース番号が空のレースは使わない（2026-12-13 の朝、空の値で全体が止まった）
+            issues.append({"level": "quarantined", "check": "morning_race_missing",
+                           "detail": [p.get("race_stadium_number"), p.get("race_number")]})
+            continue
         venue = f"{int(p['race_stadium_number']):02d}"
         no = int(p["race_number"])
         rid = f"{d:%Y%m%d}{venue}{no:02d}"
+        boats = p.get("boats") or []
+        bad = [b for b in boats if b.get("racer_boat_number") is None or b.get("racer_number") is None]
+        if bad:
+            # 艇番・選手番号が空の艇があるレースは、まるごと予測から外す（2026-12-13）
+            issues.append({"level": "quarantined", "check": "morning_boat_missing", "race_id": rid, "detail": len(bad)})
+            continue
         closed = str(p.get("race_closed_at") or "")
         races.append({"race_id": rid, "date": d.isoformat(), "venue": venue, "race_no": no,
                       "distance_m": p.get("race_distance"), "deadline_time": closed[11:16] or None,
                       "race_closed_at": closed or None, "meet_day": None, "race_status": "scheduled",
                       "quarantined": False})
-        boats = p.get("boats") or []
         if len(boats) != 6:
             issues.append({"level": "quarantined", "check": "morning_not6", "race_id": rid, "detail": len(boats)})
         for b in boats:
