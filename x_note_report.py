@@ -1164,6 +1164,12 @@ def _render_ranking_section(data: dict) -> str:
         return ""
 
     ranked = sorted(race_scores.items(), key=lambda kv: -kv[1]["match_index"])[:10]
+    # 締切予定の時刻（危険艇・万舟の候補から引く。2026-12-14、本人の依頼）
+    close_of = {}
+    for it in (data.get("all_danger", data.get("danger_boat1", [])) or []) + (data.get("all_manshuu", data.get("manshuu_alert", [])) or []):
+        k = (it.get("venue", ""), it.get("race", ""))
+        if it.get("close_time") and k not in close_of:
+            close_of[k] = it["close_time"]
 
     rows = ""
     for i, (key, s) in enumerate(ranked, 1):
@@ -1172,10 +1178,12 @@ def _render_ranking_section(data: dict) -> str:
         anchor = _anchor_for(venue, race, brands)
         icons  = "".join(BRAND_ICONS.get(b, "") for b in brands)
         medal  = {1: "🥇", 2: "🥈", 3: "🥉"}.get(i, f"{i}")
+        t = close_of.get(key, "")
+        tm = f' <span class="rank-time">締切 {t}</span>' if t else ""
         rows += f"""
 <a href="#{anchor}" class="rank-row">
   <span class="rank-medal">{medal}</span>
-  <span class="rank-race">{venue}{race}R</span>
+  <span class="rank-race">{venue}{race}R{tm}</span>
   <span class="rank-icons">{icons}</span>
   <span class="rank-score">一致指数{s['match_index']}</span>
 </a>"""
@@ -1591,6 +1599,7 @@ body{{background:var(--bg);color:var(--text);font-family:'Hiragino Sans','Noto S
 .rank-row:hover{{background:#1e1e3a}}
 .rank-medal{{font-size:1.1em;font-weight:bold;width:28px;text-align:center;color:#ffd54f}}
 .rank-race{{font-weight:bold;flex:1}}
+.rank-time{{font-size:.8em;font-weight:normal;color:var(--gray);margin-left:4px}}
 .rank-icons{{font-size:.95em;letter-spacing:1px}}
 .rank-score{{font-size:.8em;color:var(--gray)}}
 /* TOP5 */
