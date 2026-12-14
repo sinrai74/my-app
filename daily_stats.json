@@ -1,652 +1,4 @@
 {
-  "20260915": {
-    "danger": {
-      "count": 49,
-      "races": [
-        {
-          "venue_num": 4,
-          "race": 4
-        },
-        {
-          "venue_num": 12,
-          "race": 8
-        },
-        {
-          "venue_num": 6,
-          "race": 5
-        },
-        {
-          "venue_num": 19,
-          "race": 12
-        },
-        {
-          "venue_num": 7,
-          "race": 5
-        },
-        {
-          "venue_num": 4,
-          "race": 2
-        },
-        {
-          "venue_num": 9,
-          "race": 3
-        },
-        {
-          "venue_num": 4,
-          "race": 5
-        },
-        {
-          "venue_num": 10,
-          "race": 7
-        },
-        {
-          "venue_num": 10,
-          "race": 10
-        },
-        {
-          "venue_num": 18,
-          "race": 9
-        },
-        {
-          "venue_num": 6,
-          "race": 6
-        },
-        {
-          "venue_num": 8,
-          "race": 3
-        },
-        {
-          "venue_num": 9,
-          "race": 6
-        },
-        {
-          "venue_num": 11,
-          "race": 8
-        },
-        {
-          "venue_num": 6,
-          "race": 3
-        },
-        {
-          "venue_num": 7,
-          "race": 1
-        },
-        {
-          "venue_num": 8,
-          "race": 4
-        },
-        {
-          "venue_num": 8,
-          "race": 7
-        },
-        {
-          "venue_num": 10,
-          "race": 8
-        },
-        {
-          "venue_num": 11,
-          "race": 1
-        },
-        {
-          "venue_num": 11,
-          "race": 4
-        },
-        {
-          "venue_num": 14,
-          "race": 8
-        },
-        {
-          "venue_num": 9,
-          "race": 8
-        },
-        {
-          "venue_num": 10,
-          "race": 9
-        },
-        {
-          "venue_num": 19,
-          "race": 4
-        },
-        {
-          "venue_num": 10,
-          "race": 11
-        },
-        {
-          "venue_num": 20,
-          "race": 2
-        },
-        {
-          "venue_num": 8,
-          "race": 9
-        },
-        {
-          "venue_num": 14,
-          "race": 2
-        },
-        {
-          "venue_num": 14,
-          "race": 12
-        },
-        {
-          "venue_num": 18,
-          "race": 1
-        },
-        {
-          "venue_num": 18,
-          "race": 7
-        },
-        {
-          "venue_num": 7,
-          "race": 6
-        },
-        {
-          "venue_num": 22,
-          "race": 4
-        },
-        {
-          "venue_num": 9,
-          "race": 2
-        },
-        {
-          "venue_num": 14,
-          "race": 6
-        },
-        {
-          "venue_num": 4,
-          "race": 1
-        },
-        {
-          "venue_num": 9,
-          "race": 7
-        },
-        {
-          "venue_num": 6,
-          "race": 1
-        },
-        {
-          "venue_num": 7,
-          "race": 8
-        },
-        {
-          "venue_num": 14,
-          "race": 10
-        },
-        {
-          "venue_num": 6,
-          "race": 7
-        },
-        {
-          "venue_num": 9,
-          "race": 11
-        },
-        {
-          "venue_num": 10,
-          "race": 4
-        },
-        {
-          "venue_num": 10,
-          "race": 5
-        },
-        {
-          "venue_num": 11,
-          "race": 2
-        },
-        {
-          "venue_num": 18,
-          "race": 2
-        },
-        {
-          "venue_num": 20,
-          "race": 3
-        }
-      ]
-    },
-    "manshuu": {
-      "count": 84,
-      "races": [
-        {
-          "venue_num": 11,
-          "race": 1
-        },
-        {
-          "venue_num": 18,
-          "race": 7
-        },
-        {
-          "venue_num": 6,
-          "race": 3
-        },
-        {
-          "venue_num": 7,
-          "race": 12
-        },
-        {
-          "venue_num": 18,
-          "race": 1
-        },
-        {
-          "venue_num": 18,
-          "race": 3
-        },
-        {
-          "venue_num": 4,
-          "race": 8
-        },
-        {
-          "venue_num": 19,
-          "race": 1
-        },
-        {
-          "venue_num": 4,
-          "race": 9
-        },
-        {
-          "venue_num": 6,
-          "race": 9
-        },
-        {
-          "venue_num": 12,
-          "race": 11
-        },
-        {
-          "venue_num": 14,
-          "race": 11
-        },
-        {
-          "venue_num": 7,
-          "race": 9
-        },
-        {
-          "venue_num": 9,
-          "race": 7
-        },
-        {
-          "venue_num": 10,
-          "race": 8
-        },
-        {
-          "venue_num": 11,
-          "race": 5
-        },
-        {
-          "venue_num": 12,
-          "race": 12
-        },
-        {
-          "venue_num": 14,
-          "race": 8
-        },
-        {
-          "venue_num": 18,
-          "race": 2
-        },
-        {
-          "venue_num": 9,
-          "race": 1
-        },
-        {
-          "venue_num": 9,
-          "race": 10
-        },
-        {
-          "venue_num": 10,
-          "race": 10
-        },
-        {
-          "venue_num": 18,
-          "race": 9
-        },
-        {
-          "venue_num": 20,
-          "race": 2
-        },
-        {
-          "venue_num": 4,
-          "race": 3
-        },
-        {
-          "venue_num": 7,
-          "race": 10
-        },
-        {
-          "venue_num": 10,
-          "race": 5
-        },
-        {
-          "venue_num": 9,
-          "race": 6
-        },
-        {
-          "venue_num": 10,
-          "race": 9
-        },
-        {
-          "venue_num": 12,
-          "race": 2
-        },
-        {
-          "venue_num": 18,
-          "race": 11
-        },
-        {
-          "venue_num": 4,
-          "race": 2
-        },
-        {
-          "venue_num": 18,
-          "race": 5
-        },
-        {
-          "venue_num": 19,
-          "race": 7
-        },
-        {
-          "venue_num": 18,
-          "race": 12
-        },
-        {
-          "venue_num": 9,
-          "race": 8
-        },
-        {
-          "venue_num": 12,
-          "race": 7
-        },
-        {
-          "venue_num": 18,
-          "race": 4
-        },
-        {
-          "venue_num": 22,
-          "race": 11
-        },
-        {
-          "venue_num": 7,
-          "race": 2
-        },
-        {
-          "venue_num": 7,
-          "race": 5
-        },
-        {
-          "venue_num": 7,
-          "race": 7
-        },
-        {
-          "venue_num": 19,
-          "race": 8
-        },
-        {
-          "venue_num": 4,
-          "race": 1
-        },
-        {
-          "venue_num": 4,
-          "race": 11
-        },
-        {
-          "venue_num": 7,
-          "race": 1
-        },
-        {
-          "venue_num": 9,
-          "race": 3
-        },
-        {
-          "venue_num": 10,
-          "race": 7
-        },
-        {
-          "venue_num": 10,
-          "race": 11
-        },
-        {
-          "venue_num": 6,
-          "race": 6
-        },
-        {
-          "venue_num": 6,
-          "race": 11
-        },
-        {
-          "venue_num": 9,
-          "race": 2
-        },
-        {
-          "venue_num": 10,
-          "race": 2
-        },
-        {
-          "venue_num": 10,
-          "race": 6
-        },
-        {
-          "venue_num": 12,
-          "race": 8
-        },
-        {
-          "venue_num": 14,
-          "race": 9
-        },
-        {
-          "venue_num": 14,
-          "race": 12
-        },
-        {
-          "venue_num": 19,
-          "race": 3
-        },
-        {
-          "venue_num": 20,
-          "race": 12
-        },
-        {
-          "venue_num": 22,
-          "race": 12
-        },
-        {
-          "venue_num": 4,
-          "race": 12
-        },
-        {
-          "venue_num": 14,
-          "race": 4
-        },
-        {
-          "venue_num": 18,
-          "race": 6
-        },
-        {
-          "venue_num": 19,
-          "race": 9
-        },
-        {
-          "venue_num": 20,
-          "race": 3
-        },
-        {
-          "venue_num": 20,
-          "race": 10
-        },
-        {
-          "venue_num": 4,
-          "race": 4
-        },
-        {
-          "venue_num": 7,
-          "race": 3
-        },
-        {
-          "venue_num": 7,
-          "race": 4
-        },
-        {
-          "venue_num": 11,
-          "race": 6
-        },
-        {
-          "venue_num": 11,
-          "race": 7
-        },
-        {
-          "venue_num": 20,
-          "race": 4
-        },
-        {
-          "venue_num": 22,
-          "race": 6
-        },
-        {
-          "venue_num": 22,
-          "race": 8
-        },
-        {
-          "venue_num": 8,
-          "race": 8
-        },
-        {
-          "venue_num": 10,
-          "race": 3
-        },
-        {
-          "venue_num": 19,
-          "race": 6
-        },
-        {
-          "venue_num": 6,
-          "race": 1
-        },
-        {
-          "venue_num": 6,
-          "race": 10
-        },
-        {
-          "venue_num": 7,
-          "race": 6
-        },
-        {
-          "venue_num": 7,
-          "race": 8
-        },
-        {
-          "venue_num": 9,
-          "race": 4
-        },
-        {
-          "venue_num": 10,
-          "race": 12
-        },
-        {
-          "venue_num": 20,
-          "race": 11
-        }
-      ],
-      "top10": [
-        {
-          "venue_num": 11,
-          "race": 1
-        },
-        {
-          "venue_num": 18,
-          "race": 7
-        },
-        {
-          "venue_num": 6,
-          "race": 3
-        },
-        {
-          "venue_num": 7,
-          "race": 12
-        },
-        {
-          "venue_num": 18,
-          "race": 1
-        },
-        {
-          "venue_num": 18,
-          "race": 3
-        },
-        {
-          "venue_num": 4,
-          "race": 8
-        },
-        {
-          "venue_num": 19,
-          "race": 1
-        },
-        {
-          "venue_num": 4,
-          "race": 9
-        },
-        {
-          "venue_num": 6,
-          "race": 9
-        }
-      ]
-    },
-    "ranking": [
-      {
-        "venue_num": 4,
-        "venue": "平和島",
-        "race": 4,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 12,
-        "venue": "住之江",
-        "race": 8,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 7,
-        "venue": "蒲郡",
-        "race": 5,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 4,
-        "venue": "平和島",
-        "race": 2,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 9,
-        "venue": "津",
-        "race": 3,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 6,
-        "venue": "浜名湖",
-        "race": 3,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 11,
-        "venue": "びわこ",
-        "race": 1,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 18,
-        "venue": "徳山",
-        "race": 1,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 18,
-        "venue": "徳山",
-        "race": 7,
-        "match_index": 52.7
-      },
-      {
-        "venue_num": 10,
-        "venue": "三国",
-        "race": 7,
-        "match_index": 51.4
-      }
-    ]
-  },
   "20260916": {
     "danger": {
       "count": 42,
@@ -62761,6 +62113,867 @@
         "races": [
           4,
           8
+        ]
+      }
+    ]
+  },
+  "20261215": {
+    "danger": {
+      "count": 46,
+      "races": [
+        {
+          "venue_num": 6,
+          "race": 8
+        },
+        {
+          "venue_num": 12,
+          "race": 2
+        },
+        {
+          "venue_num": 18,
+          "race": 7
+        },
+        {
+          "venue_num": 14,
+          "race": 7
+        },
+        {
+          "venue_num": 3,
+          "race": 2
+        },
+        {
+          "venue_num": 3,
+          "race": 5
+        },
+        {
+          "venue_num": 15,
+          "race": 5
+        },
+        {
+          "venue_num": 6,
+          "race": 4
+        },
+        {
+          "venue_num": 18,
+          "race": 6
+        },
+        {
+          "venue_num": 8,
+          "race": 7
+        },
+        {
+          "venue_num": 3,
+          "race": 8
+        },
+        {
+          "venue_num": 6,
+          "race": 3
+        },
+        {
+          "venue_num": 23,
+          "race": 9
+        },
+        {
+          "venue_num": 12,
+          "race": 4
+        },
+        {
+          "venue_num": 22,
+          "race": 4
+        },
+        {
+          "venue_num": 12,
+          "race": 6
+        },
+        {
+          "venue_num": 8,
+          "race": 8
+        },
+        {
+          "venue_num": 11,
+          "race": 2
+        },
+        {
+          "venue_num": 14,
+          "race": 5
+        },
+        {
+          "venue_num": 22,
+          "race": 7
+        },
+        {
+          "venue_num": 3,
+          "race": 3
+        },
+        {
+          "venue_num": 9,
+          "race": 7
+        },
+        {
+          "venue_num": 3,
+          "race": 7
+        },
+        {
+          "venue_num": 12,
+          "race": 7
+        },
+        {
+          "venue_num": 8,
+          "race": 2
+        },
+        {
+          "venue_num": 3,
+          "race": 6
+        },
+        {
+          "venue_num": 8,
+          "race": 3
+        },
+        {
+          "venue_num": 15,
+          "race": 3
+        },
+        {
+          "venue_num": 22,
+          "race": 6
+        },
+        {
+          "venue_num": 23,
+          "race": 4
+        },
+        {
+          "venue_num": 8,
+          "race": 11
+        },
+        {
+          "venue_num": 22,
+          "race": 2
+        },
+        {
+          "venue_num": 3,
+          "race": 10
+        },
+        {
+          "venue_num": 12,
+          "race": 3
+        },
+        {
+          "venue_num": 8,
+          "race": 4
+        },
+        {
+          "venue_num": 6,
+          "race": 5
+        },
+        {
+          "venue_num": 15,
+          "race": 10
+        },
+        {
+          "venue_num": 15,
+          "race": 9
+        },
+        {
+          "venue_num": 18,
+          "race": 5
+        },
+        {
+          "venue_num": 15,
+          "race": 1
+        },
+        {
+          "venue_num": 15,
+          "race": 7
+        },
+        {
+          "venue_num": 6,
+          "race": 2
+        },
+        {
+          "venue_num": 22,
+          "race": 5
+        },
+        {
+          "venue_num": 12,
+          "race": 1
+        },
+        {
+          "venue_num": 24,
+          "race": 3
+        },
+        {
+          "venue_num": 24,
+          "race": 7
+        }
+      ]
+    },
+    "manshuu": {
+      "count": 83,
+      "races": [
+        {
+          "venue_num": 8,
+          "race": 3
+        },
+        {
+          "venue_num": 8,
+          "race": 2
+        },
+        {
+          "venue_num": 3,
+          "race": 9
+        },
+        {
+          "venue_num": 23,
+          "race": 9
+        },
+        {
+          "venue_num": 3,
+          "race": 1
+        },
+        {
+          "venue_num": 3,
+          "race": 2
+        },
+        {
+          "venue_num": 15,
+          "race": 3
+        },
+        {
+          "venue_num": 15,
+          "race": 7
+        },
+        {
+          "venue_num": 22,
+          "race": 7
+        },
+        {
+          "venue_num": 18,
+          "race": 11
+        },
+        {
+          "venue_num": 15,
+          "race": 1
+        },
+        {
+          "venue_num": 8,
+          "race": 8
+        },
+        {
+          "venue_num": 3,
+          "race": 6
+        },
+        {
+          "venue_num": 3,
+          "race": 3
+        },
+        {
+          "venue_num": 3,
+          "race": 10
+        },
+        {
+          "venue_num": 3,
+          "race": 4
+        },
+        {
+          "venue_num": 12,
+          "race": 6
+        },
+        {
+          "venue_num": 3,
+          "race": 5
+        },
+        {
+          "venue_num": 15,
+          "race": 2
+        },
+        {
+          "venue_num": 6,
+          "race": 2
+        },
+        {
+          "venue_num": 8,
+          "race": 4
+        },
+        {
+          "venue_num": 9,
+          "race": 4
+        },
+        {
+          "venue_num": 14,
+          "race": 8
+        },
+        {
+          "venue_num": 18,
+          "race": 6
+        },
+        {
+          "venue_num": 6,
+          "race": 7
+        },
+        {
+          "venue_num": 9,
+          "race": 9
+        },
+        {
+          "venue_num": 15,
+          "race": 6
+        },
+        {
+          "venue_num": 3,
+          "race": 8
+        },
+        {
+          "venue_num": 14,
+          "race": 9
+        },
+        {
+          "venue_num": 23,
+          "race": 2
+        },
+        {
+          "venue_num": 15,
+          "race": 4
+        },
+        {
+          "venue_num": 8,
+          "race": 7
+        },
+        {
+          "venue_num": 8,
+          "race": 11
+        },
+        {
+          "venue_num": 15,
+          "race": 5
+        },
+        {
+          "venue_num": 9,
+          "race": 3
+        },
+        {
+          "venue_num": 23,
+          "race": 8
+        },
+        {
+          "venue_num": 12,
+          "race": 9
+        },
+        {
+          "venue_num": 24,
+          "race": 1
+        },
+        {
+          "venue_num": 8,
+          "race": 10
+        },
+        {
+          "venue_num": 14,
+          "race": 6
+        },
+        {
+          "venue_num": 8,
+          "race": 9
+        },
+        {
+          "venue_num": 24,
+          "race": 4
+        },
+        {
+          "venue_num": 6,
+          "race": 11
+        },
+        {
+          "venue_num": 6,
+          "race": 4
+        },
+        {
+          "venue_num": 8,
+          "race": 6
+        },
+        {
+          "venue_num": 14,
+          "race": 11
+        },
+        {
+          "venue_num": 6,
+          "race": 1
+        },
+        {
+          "venue_num": 8,
+          "race": 12
+        },
+        {
+          "venue_num": 14,
+          "race": 10
+        },
+        {
+          "venue_num": 23,
+          "race": 4
+        },
+        {
+          "venue_num": 24,
+          "race": 12
+        },
+        {
+          "venue_num": 22,
+          "race": 9
+        },
+        {
+          "venue_num": 14,
+          "race": 4
+        },
+        {
+          "venue_num": 11,
+          "race": 1
+        },
+        {
+          "venue_num": 23,
+          "race": 12
+        },
+        {
+          "venue_num": 23,
+          "race": 7
+        },
+        {
+          "venue_num": 22,
+          "race": 12
+        },
+        {
+          "venue_num": 15,
+          "race": 9
+        },
+        {
+          "venue_num": 24,
+          "race": 8
+        },
+        {
+          "venue_num": 11,
+          "race": 12
+        },
+        {
+          "venue_num": 24,
+          "race": 6
+        },
+        {
+          "venue_num": 22,
+          "race": 11
+        },
+        {
+          "venue_num": 12,
+          "race": 10
+        },
+        {
+          "venue_num": 23,
+          "race": 10
+        },
+        {
+          "venue_num": 23,
+          "race": 6
+        },
+        {
+          "venue_num": 24,
+          "race": 7
+        },
+        {
+          "venue_num": 15,
+          "race": 8
+        },
+        {
+          "venue_num": 24,
+          "race": 2
+        },
+        {
+          "venue_num": 9,
+          "race": 10
+        },
+        {
+          "venue_num": 23,
+          "race": 5
+        },
+        {
+          "venue_num": 18,
+          "race": 2
+        },
+        {
+          "venue_num": 23,
+          "race": 3
+        },
+        {
+          "venue_num": 9,
+          "race": 12
+        },
+        {
+          "venue_num": 8,
+          "race": 1
+        },
+        {
+          "venue_num": 24,
+          "race": 10
+        },
+        {
+          "venue_num": 15,
+          "race": 10
+        },
+        {
+          "venue_num": 18,
+          "race": 9
+        },
+        {
+          "venue_num": 24,
+          "race": 5
+        },
+        {
+          "venue_num": 12,
+          "race": 2
+        },
+        {
+          "venue_num": 11,
+          "race": 10
+        },
+        {
+          "venue_num": 23,
+          "race": 11
+        },
+        {
+          "venue_num": 18,
+          "race": 4
+        },
+        {
+          "venue_num": 23,
+          "race": 1
+        }
+      ],
+      "top10": [
+        {
+          "venue_num": 8,
+          "race": 3
+        },
+        {
+          "venue_num": 8,
+          "race": 2
+        },
+        {
+          "venue_num": 3,
+          "race": 9
+        },
+        {
+          "venue_num": 23,
+          "race": 9
+        },
+        {
+          "venue_num": 3,
+          "race": 1
+        },
+        {
+          "venue_num": 3,
+          "race": 2
+        },
+        {
+          "venue_num": 15,
+          "race": 3
+        },
+        {
+          "venue_num": 15,
+          "race": 7
+        },
+        {
+          "venue_num": 22,
+          "race": 7
+        },
+        {
+          "venue_num": 18,
+          "race": 11
+        }
+      ]
+    },
+    "ranking": [
+      {
+        "venue_num": 3,
+        "venue": "江戸川",
+        "race": 2,
+        "match_index": 56.5
+      },
+      {
+        "venue_num": 3,
+        "venue": "江戸川",
+        "race": 5,
+        "match_index": 56.5
+      },
+      {
+        "venue_num": 8,
+        "venue": "常滑",
+        "race": 2,
+        "match_index": 56.5
+      },
+      {
+        "venue_num": 8,
+        "venue": "常滑",
+        "race": 3,
+        "match_index": 56.5
+      },
+      {
+        "venue_num": 12,
+        "venue": "住之江",
+        "race": 2,
+        "match_index": 55.3
+      },
+      {
+        "venue_num": 15,
+        "venue": "丸亀",
+        "race": 5,
+        "match_index": 55.3
+      },
+      {
+        "venue_num": 6,
+        "venue": "浜名湖",
+        "race": 4,
+        "match_index": 55.3
+      },
+      {
+        "venue_num": 18,
+        "venue": "徳山",
+        "race": 6,
+        "match_index": 55.3
+      },
+      {
+        "venue_num": 8,
+        "venue": "常滑",
+        "race": 7,
+        "match_index": 55.3
+      },
+      {
+        "venue_num": 3,
+        "venue": "江戸川",
+        "race": 8,
+        "match_index": 55.3
+      }
+    ],
+    "hot_motor": [
+      {
+        "venue_num": 8,
+        "motor_no": 30,
+        "races": [
+          3,
+          9
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 29,
+        "races": [
+          4,
+          9
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 32,
+        "races": [
+          6,
+          12
+        ]
+      },
+      {
+        "venue_num": 9,
+        "motor_no": 27,
+        "races": [
+          12
+        ]
+      },
+      {
+        "venue_num": 9,
+        "motor_no": 40,
+        "races": [
+          12
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 66,
+        "races": [
+          3
+        ]
+      },
+      {
+        "venue_num": 11,
+        "motor_no": 17,
+        "races": [
+          5,
+          10
+        ]
+      },
+      {
+        "venue_num": 18,
+        "motor_no": 30,
+        "races": [
+          4,
+          8
+        ]
+      },
+      {
+        "venue_num": 9,
+        "motor_no": 64,
+        "races": [
+          12
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 41,
+        "races": [
+          1
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 17,
+        "races": [
+          5
+        ]
+      },
+      {
+        "venue_num": 3,
+        "motor_no": 13,
+        "races": [
+          8
+        ]
+      },
+      {
+        "venue_num": 8,
+        "motor_no": 1,
+        "races": [
+          7
+        ]
+      },
+      {
+        "venue_num": 11,
+        "motor_no": 58,
+        "races": [
+          4,
+          10
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 25,
+        "races": [
+          8,
+          12
+        ]
+      },
+      {
+        "venue_num": 23,
+        "motor_no": 23,
+        "races": [
+          12
+        ]
+      },
+      {
+        "venue_num": 8,
+        "motor_no": 22,
+        "races": [
+          10
+        ]
+      },
+      {
+        "venue_num": 11,
+        "motor_no": 57,
+        "races": [
+          4,
+          12
+        ]
+      },
+      {
+        "venue_num": 15,
+        "motor_no": 46,
+        "races": [
+          1,
+          6
+        ]
+      },
+      {
+        "venue_num": 18,
+        "motor_no": 26,
+        "races": [
+          6
+        ]
+      }
+    ],
+    "awakening_motor": [
+      {
+        "venue_num": 14,
+        "motor_no": 52,
+        "races": [
+          6
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 29,
+        "races": [
+          4,
+          9
+        ]
+      },
+      {
+        "venue_num": 3,
+        "motor_no": 38,
+        "races": [
+          5,
+          11
+        ]
+      },
+      {
+        "venue_num": 22,
+        "motor_no": 17,
+        "races": [
+          5
+        ]
+      },
+      {
+        "venue_num": 3,
+        "motor_no": 48,
+        "races": [
+          4,
+          9
+        ]
+      },
+      {
+        "venue_num": 3,
+        "motor_no": 67,
+        "races": [
+          8
+        ]
+      },
+      {
+        "venue_num": 3,
+        "motor_no": 69,
+        "races": [
+          8
+        ]
+      },
+      {
+        "venue_num": 18,
+        "motor_no": 51,
+        "races": [
+          2,
+          9
+        ]
+      },
+      {
+        "venue_num": 9,
+        "motor_no": 45,
+        "races": [
+          1,
+          11
+        ]
+      },
+      {
+        "venue_num": 3,
+        "motor_no": 55,
+        "races": [
+          8,
+          12
         ]
       }
     ]
