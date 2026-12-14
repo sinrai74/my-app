@@ -100,3 +100,12 @@ class Scores(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_lose_prob_display_capped_at_90():
+    import x_ranking as xr
+    d = [{"venue_num": 1, "race": 1, "score": 70}, {"venue_num": 1, "race": 2, "score": 60}]
+    preds = {(1, 1): {"p1": 0.03}, (1, 2): {"p1": 0.25}}
+    xr._apply_model_scores(d, [], preds, "model", "index")
+    assert d[0]["lose_prob"] == 90 and d[0]["score"] == 90
+    assert d[1]["lose_prob"] == 75

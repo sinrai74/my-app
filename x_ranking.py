@@ -931,6 +931,9 @@ def _high_pay_prob(upset: float) -> float:
     return 1.0 / (1.0 + math.exp(-(HIGH_PAY_A + HIGH_PAY_B * math.log(u / (1 - u)))))
 
 
+LOSE_PROB_MAX = 90   # 危険な1号艇の「1号艇が負ける確率」の表示の上限（%）
+
+
 def _apply_model_scores(danger_list: list, upset_list: list, preds: dict, danger_order: str, manshuu_order: str) -> None:
     """表示の点数を新しいモデルの確率にそろえる（2026-12-09、本人「分かりやすく変更しようか」。Project 59）。
     並び順・棒グラフ・S/A/Bのランクが一致するように、score を置き換え、元の点数は paper_score に残す。
@@ -948,7 +951,9 @@ def _apply_model_scores(danger_list: list, upset_list: list, preds: dict, danger
             if p1 is None:
                 continue
             d["paper_score"] = d.get("score")
-            d["lose_prob"] = int(round(100 * (1 - p1)))
+            # 表示は最大 90%（2026-12-14、本人「おすすめで」。Project 75：1号艇の1着を10%未満と見たレースは、
+            # 2025・2026 の両方の期間で実際は約10%勝っていた。並び順は p1 のまま）
+            d["lose_prob"] = min(int(round(100 * (1 - p1))), LOSE_PROB_MAX)
             d["score"] = d["lose_prob"]
     if manshuu_order == "model":
         for u in upset_list:
