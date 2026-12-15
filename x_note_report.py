@@ -2397,7 +2397,12 @@ def send_note_report(
     if dry_run:
         print("=" * 60)
         print(f"[DRY RUN] 件名: {subject}")
-        print(body)
+        # 公開リポジトリのログにレース名・予想を出さない（投稿セットとX投稿候補は件数だけ）
+        _b = body[len(post_set):]
+        if x_post_block and x_post_block in _b:
+            _b = _b.replace(x_post_block, f"（X投稿候補 {len(x_post_block)} 文字：公開ログには出さない）")
+        print(f"（投稿セット {len(post_set)} 文字：公開ログには出さない）")
+        print(_b)
         files = [html_path]
         if pdf_path: files.append(pdf_path)
         if md_path:  files.append(md_path)
