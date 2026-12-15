@@ -90,9 +90,10 @@ def build_post_set(data: dict | None, date_str: str, summary: dict | None = None
     parts += ["【X ③ ②への返信】", reply_post(), ""]
     parts += ["【note タイトル】", note_title(date_str), ""]
     parts += ["【note ハッシュタグ】", "#競艇 #ボートレース #競艇予想 #1マーク朝刊", ""]
-    parts += ["【note の有料ライン】",
-              "本文の「ここから有料」の行のところに有料ラインを入れて、その行は消してください。",
-              "無料で出す期間は、有料ラインは入れずにその行だけ消せばOKです。", SEP, ""]
+    parts += ["【note 本文（無料部分）ここから下をそのまま貼る】", free_section_text(data, summary), ""]
+    parts += ["【note 有料ラインの下】", "今日の新聞（全部の注目レースと買い目）はこちらです👇",
+              "（newspaper.pdf を添付。PCで読む人向けに note.html も付けてOK）",
+              "無料で出す期間は、有料ラインを入れずにそのまま公開でOKです。", SEP, ""]
     return "\n".join(parts)
 
 
@@ -107,7 +108,7 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
         except Exception:  # noqa: BLE001
             summary = {}
     e = _h.escape
-    out = ['<section id="free">', "<h2>今日の無料ぶん</h2>",
+    out = ['<section id="free">', "<h2>今日のピックアップ</h2>",
            "<p>おはようございます、記者のミナモです☀️ 今朝の水面、読んできました。</p>"]
     if summary:
         out.append(f"<h3>昨日（{e(summary['date_disp'])}）の答え合わせ</h3><ul>")
@@ -131,7 +132,46 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
             t = f"（{e(m['close_time'])}締切）" if m.get("close_time") else ""
             out.append(f"<li><b>{e(str(m.get('venue', '')))}{m.get('race', '')}R</b>{t}<br>{e(str(m.get('key_reason', '')))}</li>")
         out.append("</ul>")
-    out.append("<p>ここから下は、ぜんぶの注目レースと買い目です。的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。</p>")
-    out.append('<p style="text-align:center;font-weight:bold">――――― ここから有料 ―――――</p>')
+    out.append("<p>的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。</p>")
     out.append("</section>")
     return "\n".join(out)
+
+
+def free_section_text(data: dict | None, summary: dict | None = None) -> str:
+    """note の本文に貼る無料部分（文章だけ）。"""
+    data = data or {}
+    if summary is None:
+        try:
+            from x_verification import get_yesterday_summary
+            summary = get_yesterday_summary()
+        except Exception:  # noqa: BLE001
+            summary = {}
+    L = ["おはようございます、記者のミナモです☀️", "今朝の水面、読んできました🌊", ""]
+    if summary:
+        L.append(f"【昨日（{summary['date_disp']}）の答え合わせ】")
+        L.append(f"・危ない1号艇：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました")
+        if summary.get("manshuu_total"):
+            L.append(f"・万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
+        L.append("")
+    danger = (data.get("all_danger") or [])[:3]
+    if danger:
+        L.append("【今日の危ない1号艇 上位3件】")
+        for i, d in enumerate(danger):
+            t = f"（{d['close_time']}締切）" if d.get("close_time") else ""
+            p = f"　負ける確率 {d['lose_prob']}%" if d.get("lose_prob") is not None else ""
+            L.append(f"{'①②③'[i]}{d.get('venue', '')}{d.get('race', '')}R{t}　1号艇 {d.get('racer', '')}{p}")
+            if d.get("reason"):
+                L.append(f"　{d['reason']}")
+        L.append("")
+    manshuu = (data.get("all_manshuu") or [])[:3]
+    if manshuu:
+        L.append("【今日の荒れそうなレース 上位3件】")
+        for i, m in enumerate(manshuu):
+            t = f"（{m['close_time']}締切）" if m.get("close_time") else ""
+            L.append(f"{'①②③'[i]}{m.get('venue', '')}{m.get('race', '')}R{t}")
+            if m.get("key_reason"):
+                L.append(f"　{m['key_reason']}")
+        L.append("")
+    L.append("ぜんぶの注目レースと買い目は、有料部分の新聞（PDF）にまとめています📰")
+    L.append("的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。")
+    return "\n".join(L)

@@ -27,9 +27,15 @@ def test_answer_soft_when_bad_day():
     assert "読み違え" in t
 
 
-def test_free_section_has_marker():
+def test_free_section_no_marker():
     h = ps.free_section_html(D, summary=SM)
-    assert "ここから有料" in h and h.count("<li><b>浜名湖8R") == 3
+    assert "ここから有料" not in h and h.count("<li><b>浜名湖8R") == 3
+
+
+def test_free_text_in_post_set():
+    t = ps.free_section_text(D, summary=SM)
+    assert t.count("浜名湖8R") == 3 and "<" not in t
+    assert t in ps.build_post_set(D, "20261216", summary=SM)
 
 
 def test_note_html_has_free_section(tmp_path, monkeypatch):
@@ -40,4 +46,4 @@ def test_note_html_has_free_section(tmp_path, monkeypatch):
     out = tmp_path / "note.html"
     xn.generate_html(data, str(out))
     s = out.read_text(encoding="utf-8")
-    assert s.index("今日の無料ぶん") < s.index("ここから有料") < s.index('<nav class="toc">')
+    assert s.index("今日のピックアップ") < s.index('<nav class="toc">') and "ここから有料" not in s
