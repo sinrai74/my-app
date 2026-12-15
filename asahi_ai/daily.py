@@ -233,6 +233,24 @@ def _ensure_raw(data_dir: Path, kind: str, d: dt.date, purpose: str = "morning")
     return raw is not None
 
 
+B_RETRIES = 3            # 朝に B がまだ無ければ、取り直すのは最大3回（その日だけ。公式へのアクセスは最大で +3回）
+B_RETRY_WAIT_SEC = 300   # 取り直しの間隔（5分）
+
+
+def _get_official_b(data_dir: Path, d: dt.date, sleep=None) -> bool:
+    """当日の公式 B を取る。無ければ5分おきに最大3回取り直す。"""
+    import time
+    sleep = sleep or time.sleep
+    wait = int(os.environ.get("ASAHI_B_RETRY_WAIT_SEC", B_RETRY_WAIT_SEC))
+    for i in range(B_RETRIES + 1):
+        if _ensure_raw(data_dir, "B", d):
+            return True
+        if i < B_RETRIES:
+            print(f"MORNING_B_NOT_YET try={i + 1} wait={wait}s", flush=True)
+            sleep(wait)
+    return False
+
+
 def _ensure_k(data_dir: Path, d: dt.date) -> bool:
     """前日の K が手元に無ければ取りに行く。"""
     return _ensure_raw(data_dir, "K", d)
@@ -273,29 +291,39 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     out_pred = data_dir / "predictions" / str(d.year) / f"{d.isoformat()}.jsonl"
     if out_pred.exists():
         return {"date": d.isoformat(), "status": "already_done"}
-    status, body, lm, err = morning.fetch(d)
+    # 2026-12-15（本人「切り替えよう」）：朝の番組表は公式の B を主にする。第三者の BoatraceOpenAPI は
+    # 運営者・データの利用条件が分からず、販売を考えると公式から直接取る方が権利関係がはっきりするため。
+    # B が取れなければ少し待って取り直し、それでも無いときだけ BoatraceOpenAPI を使う（新聞を遅らせない）。
     races = entries = None
-    if body is not None:
-        source = "boatraceopenapi programs v2"
+    status = err = None
+    if _get_official_b(data_dir, d):
+        body = (data_dir / "raw" / "B" / str(d.year) / f"b{d:%y%m%d}.lzh").read_bytes()
+        lm = None
+        source = "official B"
+        races, entries, issues = b_to_tables(parse_b.parse_b(archive.extract_single(body).data, d), d)
+        if races.empty or any(i["level"] == "stop" for i in issues):
+            print(f"MORNING_B_STOP {issues[:3]}", flush=True)
+            races = None
+    if races is None:
+        status, body, lm, err = morning.fetch(d)
+    if races is None and body is not None:
+        source = "boatraceopenapi programs v2 (fallback)"
         pdir = data_dir / "programs" / str(d.year)
         pdir.mkdir(parents=True, exist_ok=True)
         (pdir / f"{d.isoformat()}.json").write_bytes(body)
         try:
             races, entries, issues = morning.to_tables(body, d)
         except Exception as e:  # noqa: BLE001
-            # 朝の番組表の形が想定と違うときは止まらずに公式 B に切り替える（2026-12-13 の朝、空の値で止まった）
+            # 予備の番組表の形が想定と違うとき（2026-12-13 の朝、空の値で止まった）
             print(f"MORNING_PROGRAM_PARSE_ERROR {type(e).__name__}: {e}", flush=True)
             races, entries, issues = pd.DataFrame(), pd.DataFrame(), [{"level": "stop", "check": "morning_parse_error"}]
-        if races.empty or any(i["level"] == "stop" for i in issues):
-            # 朝の番組表が空・日付違い・壊れているときも公式 B に切り替える（独立の点検 12/3 の中2、Project 46）
-            races = None
     if races is None:
-        # 予備：朝の番組表がまだ無いときは、公式の B（当日の朝から公開される）を使う
-        if not _ensure_raw(data_dir, "B", d):
+        # 公式の B も予備の番組表も無い（B が取れたが検査で止まった日は、下で program_stop になる）
+        if not (data_dir / "raw" / "B" / str(d.year) / f"b{d:%y%m%d}.lzh").exists():
             return {"date": d.isoformat(), "status": "no_program", "http": status, "error": err, "b": "not_available"}
         body = (data_dir / "raw" / "B" / str(d.year) / f"b{d:%y%m%d}.lzh").read_bytes()
         lm = None
-        source = "official B (fallback)"
+        source = "official B"
         races, entries, issues = b_to_tables(parse_b.parse_b(archive.extract_single(body).data, d), d)
     if races.empty or any(i["level"] == "stop" for i in issues):
         return {"date": d.isoformat(), "status": "program_stop", "issues": issues[:5]}
