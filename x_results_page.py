@@ -585,7 +585,7 @@ document.querySelector('.period-panel[data-period="today"]').classList.add('acti
 </html>"""
 
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(rebrand(html))
     log.info("[実績] HTML保存: %s", output_path)
 
     return {
@@ -657,10 +657,10 @@ def send_results_page(html_path: str, date_str: str, summary: dict,
         return False
 
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"]    = gmail_address
     msg["To"]      = MAIL_TO
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
 
     if os.path.exists(html_path):
         with open(html_path, "rb") as f:
@@ -740,6 +740,9 @@ def main() -> None:
 
     sys.exit(0 if ok else 1)
 
+
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()
 
 if __name__ == "__main__":
     main()

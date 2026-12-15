@@ -237,7 +237,7 @@ body {{background:var(--bg);color:var(--text);font-family:'Hiragino Sans','Meiry
 </html>"""
 
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(rebrand(html))
     log.info("[公開用実績] HTML保存: %s", output_path)
 
     return {
@@ -293,10 +293,10 @@ def send_public_page(html_path: str, pdf_path: str | None, date_str: str,
         return False
 
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"] = gmail_address
     msg["To"] = MAIL_TO
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
 
     for path in [html_path, pdf_path]:
         if path and os.path.exists(path):
@@ -318,3 +318,7 @@ def send_public_page(html_path: str, pdf_path: str | None, date_str: str,
     except smtplib.SMTPException as e:
         log.error("[公開用実績] 送信失敗: %s", e)
         return False
+
+
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()

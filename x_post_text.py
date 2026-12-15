@@ -198,8 +198,9 @@ def results_post(
 
 def _format_posts(normal: str, buzz: str, rep: str) -> str:
     """3種の投稿をメール末尾用のブロックにフォーマットする"""
+    from x_brand_text import rebrand
     sep = "━━━━━━━━━━━━━━"
-    return "\n".join([
+    return rebrand("\n".join([
         "",
         sep,
         "📱 X投稿候補",
@@ -213,7 +214,7 @@ def _format_posts(normal: str, buzz: str, rep: str) -> str:
         "【リプ・固定ポスト返信用】",
         rep,
         sep,
-    ])
+    ]))
 
 
 # ════════════════════════════════════════════════════════════

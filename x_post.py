@@ -238,11 +238,11 @@ def _send_email(
 
     # MIMEMultipart で本文＋画像添付
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"]    = gmail_address
     msg["To"]      = MAIL_TO
 
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
 
     # 画像を添付
     for path in image_paths:
@@ -410,6 +410,9 @@ def main() -> None:
         log.error("[完了] メール送信失敗")
         sys.exit(1)
 
+
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()
 
 if __name__ == "__main__":
     main()

@@ -494,5 +494,8 @@ def main() -> None:
         sys.exit(1)
 
 
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()
+
 if __name__ == "__main__":
     main()

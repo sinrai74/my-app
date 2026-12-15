@@ -740,10 +740,10 @@ def send_verification(
         return False
 
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"]    = gmail_address
     msg["To"]      = MAIL_TO
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
 
     try:
         with smtplib.SMTP("smtp.gmail.com", 587) as smtp:
@@ -853,10 +853,10 @@ def send_paper_check(date_str: str, dry_run: bool = False) -> bool:
         log.error("GMAIL_ADDRESS / GMAIL_APP_PASS が未設定")
         return False
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"]    = gmail_address
     msg["To"]      = MAIL_TO
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
     try:
         with smtplib.SMTP("smtp.gmail.com", 587) as smtp:
             smtp.ehlo(); smtp.starttls()
@@ -887,6 +887,9 @@ def main() -> None:
     ok = send_paper_check(date_str, dry_run=args.dry_run)
     sys.exit(0 if ok else 1)
 
+
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()
 
 if __name__ == "__main__":
     main()

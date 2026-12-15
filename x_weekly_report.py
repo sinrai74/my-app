@@ -355,10 +355,10 @@ def send_weekly(agg: dict, image_path: str, weeks: int = 1,
         return False
 
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"]    = gmail_address
     msg["To"]      = MAIL_TO
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
 
     if os.path.exists(image_path):
         with open(image_path, "rb") as f:
@@ -409,6 +409,9 @@ def main() -> None:
     ok = send_weekly(agg, args.output, weeks=args.weeks, dry_run=args.dry_run)
     sys.exit(0 if ok else 1)
 
+
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()
 
 if __name__ == "__main__":
     main()

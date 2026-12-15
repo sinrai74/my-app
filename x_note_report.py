@@ -1912,7 +1912,7 @@ window.addEventListener('scroll', function() {{
 </html>"""
 
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(rebrand(html))
     log.info("[HTML] 保存: %s (%d bytes)", output_path, len(html))
 
 
@@ -2312,7 +2312,7 @@ def generate_markdown(data: dict, output_path: str) -> None:
     ]
 
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write(rebrand("\n".join(lines)))
     log.info("[Markdown] 保存: %s", output_path)
 
 
@@ -2397,10 +2397,10 @@ def send_note_report(
         return False
 
     msg = MIMEMultipart()
-    msg["Subject"] = subject
+    msg["Subject"] = rebrand(subject)
     msg["From"]    = gmail_address
     msg["To"]      = MAIL_TO
-    msg.attach(MIMEText(body, "plain", "utf-8"))
+    msg.attach(MIMEText(rebrand(body), "plain", "utf-8"))
 
     attach_files = [(html_path, "text", "html")]
     if pdf_path and os.path.exists(pdf_path):
@@ -2772,6 +2772,9 @@ def main() -> None:
                           date_str, dry_run=args.dry_run, md_path=md_path, data=data)
     sys.exit(0 if ok else 1)
 
+
+from x_brand_text import rebrand, install_image_rebrand  # noqa: E402  読者に見える名前をそろえる（2026-12-15）
+install_image_rebrand()
 
 if __name__ == "__main__":
     main()
