@@ -2365,6 +2365,7 @@ def send_note_report(
         f"AI競艇新聞 {date_disp} を生成しました。\n\n"
         "【添付ファイル一覧】\n"
         f"  note.html     ← noteエディタにコピペ\n"
+        f"  midashi_{date_str}.jpg ← noteの見出し画像（1280×670）\n"
         f"  newspaper.pdf ← 印刷・保存用PDF\n"
         f"  note.md       ← Markdown版（目次付き）\n"
         f"  danger.csv    ← 危険な1号艇 全データ\n"
@@ -2410,6 +2411,14 @@ def send_note_report(
     for p in csv_paths:
         if os.path.exists(p):
             attach_files.append((p, "text", "csv"))
+    # 【2026-12-15】note の記事の見出し画像（1280×670）を毎日添付する
+    try:
+        from x_midashi import generate_midashi
+        mp = generate_midashi(date_str, os.path.join(os.path.dirname(os.path.abspath(html_path)), f"midashi_{date_str}.jpg"))
+        if mp and os.path.exists(mp):
+            attach_files.append((mp, "image", "jpeg"))
+    except Exception as e:  # noqa: BLE001
+        log.warning("[見出し画像] 添付できない: %s", e)
 
     for path, mime_type, subtype in attach_files:
         with open(path, "rb") as f:
