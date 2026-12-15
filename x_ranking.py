@@ -159,8 +159,8 @@ def update_motor_history(race_date: str) -> int:
         return 0
 
     # 出走表からモーター番号・選手番号を引く（日付の違う出走表は捨て、無ければ公式 B。2026-12-03）
-    from x_program_fallback import programs_for_date
-    programs = programs_for_date(fetch_programs(race_date), race_date)
+    from x_program_fallback import programs_official_first
+    programs = programs_official_first(race_date, lambda: fetch_programs(race_date))
     prog_map: dict[tuple[int, int], dict[int, dict]] = {}
     for p in programs:
         vn  = p.get("race_stadium_number")
@@ -990,8 +990,9 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
         race_date = _today_jst()
 
     # 【2026-12-03】日付の違う出走表（OpenAPI の today.json が前の日のまま）を捨て、無ければ公式 B から作る
-    from x_program_fallback import programs_for_date, previews_for_date
-    programs = programs_for_date(fetch_programs(race_date), race_date)
+    # 【2026-12-15】販売の準備：出走表は公式 B（新しいモデルが朝に取ったもの）を主にし、無ければ OpenAPI
+    from x_program_fallback import programs_official_first, previews_for_date
+    programs = programs_official_first(race_date, lambda: fetch_programs(race_date))
     previews = previews_for_date(fetch_previews(race_date), race_date)
 
     if not programs:

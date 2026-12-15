@@ -282,7 +282,7 @@ def generate_weekly_image(agg: dict, output_path: str, weeks: int = 1) -> None:
     footer_y = H - 45
     draw.rectangle([0, footer_y, W, H], fill=(35, 35, 35))
     text_center(draw,
-        "AIが全レースを毎日分析 | 競艇荒れ検知Bot",
+        "AIが全レースを毎日分析 | 朝刊AI",
         footer_y + 12, fxs, C_GRAY)
 
     img.save(output_path)

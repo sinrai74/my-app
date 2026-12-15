@@ -162,6 +162,8 @@ jobs:
       # ── 前日モーター履歴を蓄積 ──────────────────────────
       - name: Update motor history
         if: steps.post_type.outputs.type == 'danger' || steps.post_type.outputs.type == 'all'
+        env:
+          ASAHI_DATA_TOKEN: ${{ secrets.ASAHI_DATA_TOKEN }}   # 出走表を公式 B（asahi-ai-data）から読む（2026-12-15）
         run: |
           DATE_ARG=""
           if [ -n "${{ github.event.inputs.date }}" ]; then

@@ -58,7 +58,7 @@ def danger_post(
 
     buzzes = [
         f"今日はインが危ない日です⚠️\nAI一致Sランクは{s_count}レース。\n締切前に保存して見返してください🔖\n{TAGS_BASE}",
-        f"1号艇が勝てないレースをAIが特定しました。\n今日のSランク{s_count}件。\nあなたはどのレースを狙いますか？\n{TAGS_BASE}",
+        f"1号艇が崩れやすいレースをAIが選びました。\n今日のSランク{s_count}件。\nあなたはどのレースを狙いますか？\n{TAGS_BASE}",
         f"AIスコアが高いほど1号艇が来ない確率が上がります。\n今日のトップは{top_venue}{top_race}R。\n保存推奨です🔖\n{TAGS_BASE}",
     ]
 
@@ -96,7 +96,7 @@ def manshuu_post(
     buzzes = [
         f"今日の万舟候補は厳選{count}レース💰\n最注目は{top_venue}{top_race}R。\nあなたなら買いますか？\n{TAGS_BASE}",
         f"高配当を狙うなら今日の{top_venue}{top_race}Rに注目💰\nAI{count}件が一致しています。\n保存して締切前に確認を🔖\n{TAGS_BASE}",
-        f"万舟は運ではなくデータで狙います💰\n今日AIが選んだ{count}件を公開。\n外れても全部公開します。信頼できますか？\n{TAGS_BASE}",
+        f"高配当になりやすいレースをデータで選んでいます💰\n今日AIが選んだ{count}件を公開。\n外れても全部公開します。信頼できますか？\n{TAGS_BASE}",
     ]
 
     reps = [
@@ -128,17 +128,17 @@ def newspaper_post(
     normals = [
         f"📰本日のAI競艇新聞を公開しました。\n危険艇{danger_count}件・万舟{manshuu_count}件・モーター情報を掲載。\nnoteで全文読めます。\n{TAGS_NOTE}",
         f"📰AI競艇新聞 {datetime.now(JST).strftime('%m/%d')}号を配信しました。\n全開催場・全レースをAIが解析。\n今日の全体像はこちらから。\n{TAGS_NOTE}",
-        f"📰今日のAI競艇新聞を公開しました。\n危険艇・万舟・モーター情報を1本にまとめています。\nnoteで無料公開中です。\n{TAGS_NOTE}",
+        f"📰今日のAI競艇新聞を公開しました。\n危険艇・万舟・モーター情報を1本にまとめています。\nnoteで公開中です。\n{TAGS_NOTE}",
     ]
 
     buzzes = [
         f"今日AIが最も注目しているのは{top_venue}{top_race}R📰\nAI一致指数{top_match}で4ブランドが一致。\n詳細は新聞へ。\n{TAGS_NOTE}",
-        f"AI{danger_count}件の危険艇・{manshuu_count}件の万舟を特定しました📰\n今日どこに資金を集中させるか、新聞で確認してください。\n{TAGS_NOTE}",
+        f"AI{danger_count}件の危険艇・{manshuu_count}件の万舟候補を選びました📰\n選んだ理由は新聞にまとめています。\n{TAGS_NOTE}",
         f"毎朝AIが全レースを解析しています📰\n今日のトップレースは{top_venue}{top_race}R。\n読むだけで今日の全体像がわかります。\n{TAGS_NOTE}",
     ]
 
     reps = [
-        f"読むだけで今日の全体像がわかります👇\nnoteで無料公開中です。\n{TAGS_NOTE}",
+        f"読むだけで今日の全体像がわかります👇\nnoteで公開中です。\n{TAGS_NOTE}",
         f"危険艇から万舟候補まで全掲載しています👇\nnoteへどうぞ。\n{TAGS_NOTE}",
         f"全レース解析レポートはnoteで公開しています👇\n{TAGS_NOTE}",
     ]
@@ -176,7 +176,7 @@ def results_post(
     buzzes = [
         f"外れも隠しません📊\n{date_disp}のAI成績はこちら。\n的中率{hit_rate:.1f}%・損益{profit_str}。今日はさらに改善済みです。\n{TAGS_BASE}",
         f"AIの成績を毎日公開しています📊\n{date_disp}：危険艇{danger_str}的中。\n信頼できるAIかどうか、数字で判断してください。\n{TAGS_BASE}",
-        f"予想を売りません。全て無料で公開します📊\n{date_disp}の実績：的中率{hit_rate:.1f}%。\nあなたのAI選びの参考に。\n{TAGS_BASE}",
+        f"当たりも外れも全部公開しています📊\n{date_disp}の実績：的中率{hit_rate:.1f}%。\nあなたのAI選びの参考に。\n{TAGS_BASE}",
     ]
 
     reps = [

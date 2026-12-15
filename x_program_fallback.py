@@ -156,6 +156,51 @@ def fetch_b_programs(race_date: str, opener=None) -> list[dict]:
     return programs
 
 
+def _programs_from_b_body(body: bytes, race_date: str) -> list[dict]:
+    import lzh_extract
+    files = lzh_extract.extract_all(body)
+    txt = next(iter(files.values()))
+    programs = parse_b_programs(txt, race_date)
+    _fill_avg_st(programs)
+    return programs
+
+
+def fetch_b_programs_from_data(race_date: str, opener=None) -> list[dict]:
+    """新しいモデルが毎朝取った公式 B を、非公開の asahi-ai-data から読む（公式サイトへのアクセスは増えない）。
+    鍵が無い・まだ無い・読めないときは []。公開のログにレースや値は出さない。"""
+    import os
+    token = os.getenv("ASAHI_DATA_TOKEN", "")
+    if not token or len(race_date) != 8:
+        return []
+    url = (f"https://api.github.com/repos/sinrai74/asahi-ai-data/contents/raw/B/{race_date[:4]}/"
+           f"b{race_date[2:8]}.lzh")
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}",
+                                               "Accept": "application/vnd.github.raw+json",
+                                               "User-Agent": "asahi-paper"})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=30) as r:
+            body = r.read()
+        programs = _programs_from_b_body(body, race_date)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[出走表B] asahi-ai-data の B を読めない: %s", type(e).__name__)
+        return []
+    log.info("[出走表B] asahi-ai-data の公式 B から %d レース (date=%s)", len(programs), race_date)
+    return programs
+
+
+def programs_official_first(race_date: str, openapi_fetcher, data_b_fetcher=None,
+                            b_fetcher=fetch_b_programs) -> list[dict]:
+    """【2026-12-15 販売の準備】出走表は公式 B を主にする。
+    1. 新しいモデルが朝に取った公式 B（asahi-ai-data）
+    2. 無ければ今までどおり BoatraceOpenAPI（日付を確かめる）
+    3. それも無ければ公式サイトの B を1つ取る"""
+    programs = (data_b_fetcher or fetch_b_programs_from_data)(race_date)
+    if programs:
+        return programs
+    log.warning("[出走表] asahi-ai-data に %s の B が無い → OpenAPI を使う", race_date)
+    return programs_for_date(openapi_fetcher(), race_date, b_fetcher)
+
+
 def programs_for_date(programs: list[dict], race_date: str, b_fetcher=fetch_b_programs) -> list[dict]:
     """race_date の出走表だけを返す。OpenAPI に無ければ公式 B から作る。"""
     want = _iso(race_date)

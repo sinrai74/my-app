@@ -1299,7 +1299,7 @@ def _featured_boats_html(d: dict) -> str:
     tc = d.get("ticket_candidates") or {}
     cands = tc.get("model_top10") or tc.get("all_top10") or []
     if tc.get("model_top10"):   # 2026-12-11 から：新しいモデルの確率の上位10点（本人の承認、Project 61）
-        note = '新しいAIの予測で確率の高い順（1号艇の1着も含む）。検証（10〜11月・上位10件）では的中 45%・回収率 93%（100%未満）'
+        note = '新しいAIの予測で確率の高い順（1号艇の1着も含む）。過去の検証（10〜11月・上位10件）では的中 45%・回収率 93%。実際の成績は毎日の答え合わせで公開（12月の時点で回収率は100%未満）。的中や利益は保証しません'
     else:
         note = '確率の高い順（1号艇の1着も含む）。検証（10/1〜12/1）では的中 36%・回収率 83%（100%未満）'
     if cands:
@@ -1715,6 +1715,7 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 .footer-meta{{color:#444;font-size:.92em;margin-bottom:6px}}
 .footer-page{{color:#3a3a3a;font-size:.85em;margin-bottom:4px}}
 .footer-note{{color:#3a3a3a;font-size:.85em}}
+.notice{{color:#bbbbbb;font-size:.85em;margin:8px 0 14px;border-left:3px solid #666;padding:6px 10px}}
 /* レース検索（⑪） */
 .search-box{{margin-bottom:16px}}
 .search-box input{{width:100%;padding:12px 14px;border-radius:8px;
@@ -1760,6 +1761,8 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
          oninput="filterRaces(this.value)">
   <div id="search-result-count" class="search-count"></div>
 </div>
+
+<div class="notice">※本紙は公開されている出走表などのデータをもとにした独自の分析です。的中や利益を保証するものではありません。舟券の購入は20歳以上で、無理のない範囲でお楽しみください。</div>
 
 <!-- ⑪ 目次 -->
 <nav class="toc">
@@ -2352,7 +2355,7 @@ def send_note_report(
         sep = "━━━━━━━━━━━━━━"
         x_post_block = (
             f"\n{sep}\n📱 X投稿候補\n{sep}\n"
-            f"📰本日のAI競艇新聞を公開しました。\nnoteで無料公開中です。\n"
+            f"📰本日のAI競艇新聞を公開しました。\nnoteで公開中です。\n"
             f"#競艇 #ボートレース #競艇予想 #note\n{sep}"
         )
 
