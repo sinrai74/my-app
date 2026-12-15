@@ -310,6 +310,12 @@ _HTTP_TIMEOUT = 15
 
 
 def fetch_results_for_date(date_str: str) -> Optional[dict]:
+    """結果は公式 K を主にし、無ければ OpenAPI（2026-12-15 販売の準備）。"""
+    from x_kresults import results_official_first
+    return results_official_first(date_str, lambda: _fetch_results_openapi(date_str))
+
+
+def _fetch_results_openapi(date_str: str) -> Optional[dict]:
     """
     指定日1日分のレース結果をBoatraceOpenAPIから1回だけ取得する。
     複数レースの結果検索に使い回すことで、レースごとにAPIを叩く

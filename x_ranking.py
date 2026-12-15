@@ -147,13 +147,15 @@ def update_motor_history(race_date: str) -> int:
     指定日の結果データからモーター履歴を motor_history.csv に追記する。
     追記件数を返す。
     """
-    # 結果 API 取得
-    url = f"{RESULTS_URL}/{race_date[:4]}/{race_date}.json"
-    data = _safe_get(url)
-    if not data:
-        today_str = _today_jst()
-        if race_date == today_str:
-            data = _safe_get(f"{RESULTS_URL}/today.json")
+    # 結果：公式 K を主にし、無ければ OpenAPI（2026-12-15 販売の準備）
+    def _openapi_results():
+        d = _safe_get(f"{RESULTS_URL}/{race_date[:4]}/{race_date}.json")
+        if not d and race_date == _today_jst():
+            d = _safe_get(f"{RESULTS_URL}/today.json")
+        return d
+    from x_kresults import results_official_first
+    data = results_official_first(race_date, _openapi_results)
+    from_k = bool(data and data.get("results") and data["results"][0].get("_source") == "official_k")
     if not data:
         log.warning("[履歴] 結果取得失敗: %s", race_date)
         return 0
@@ -176,8 +178,8 @@ def update_motor_history(race_date: str) -> int:
                 boat_dict[int(bn)] = b
         prog_map[(int(vn), int(rno))] = boat_dict
 
-    # 直前情報から展示タイムを引く
-    previews = fetch_previews(race_date)
+    # 直前情報から展示タイムを引く（K から作った日は K の展示タイムを使い、OpenAPI の直前情報は読まない）
+    previews = [] if from_k else fetch_previews(race_date)
     prev_ex: dict[tuple[int, int], dict[int, Optional[float]]] = {}
     for pv in previews:
         vn  = pv.get("race_stadium_number")
@@ -210,6 +212,9 @@ def update_motor_history(race_date: str) -> int:
         venue = VENUE_NAMES.get(vn, f"場{vn}")
         prog_boats = prog_map.get((vn, rno), {})
         ex_map     = prev_ex.get((vn, rno), {})
+        if from_k:
+            ex_map = {int(b["racer_boat_number"]): (b.get("racer_exhibition_time") or None)
+                      for b in r.get("boats", []) if isinstance(b, dict) and b.get("racer_boat_number") is not None}
 
         for b in r.get("boats", []):
             if not isinstance(b, dict):
@@ -225,6 +230,8 @@ def update_motor_history(race_date: str) -> int:
 
             prog_b     = prog_boats.get(boat_no, {})
             motor_no   = _boat_motor_no(prog_b)
+            if motor_no is None and b.get("racer_assigned_motor_number") is not None:
+                motor_no = int(b["racer_assigned_motor_number"])   # K にあるモーター番号
             racer_name = b.get("racer_name") or prog_b.get("racer_name", "")
             racer_no   = _boat_racer_no(b) or _boat_racer_no(prog_b)
             ex_time    = ex_map.get(boat_no)

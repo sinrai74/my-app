@@ -49,6 +49,15 @@ def fetch_k_text(ymd: str, opener: Optional[Callable[[str], bytes]] = None) -> O
         with open(path, "rb") as f:
             return f.read()
     import lzh_extract
+    if opener is None:
+        # 【2026-12-15】新しいモデルが毎晩取っている K を asahi-ai-data から先に読む（公式へのアクセスを増やさない）
+        from x_kresults import fetch_k_from_data
+        txt = fetch_k_from_data(ymd)
+        if txt:
+            os.makedirs(K_CACHE_DIR, exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(txt)
+            return txt
     d = _date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:8]))
     url = K_URL.format(ym=f"{d:%Y%m}", ymd=f"{d:%y%m%d}")
     try:
