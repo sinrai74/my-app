@@ -1,0 +1,137 @@
+"""
+x_post_set.py — 毎朝の「投稿セット」（そのままコピペできる文面）を作る（2026-12-15 本人「文言はコピペで行けるように」「口調がかたすぎないように」）
+
+朝刊のメール（x_note_report.send_note_report）の本文の先頭に入れる。
+  X① 昨日の答え合わせ
+  X② 今日の注目（見出し画像を付ける）
+  X③ ②への返信（noteのURLだけ自分で入れる）
+  note のタイトル・ハッシュタグ
+話し手は看板キャラクターのミナモ。必勝・確実などの言葉は使わない。
+"""
+from __future__ import annotations
+
+TAGS = "#競艇 #ボートレース"
+TAGS_LONG = "#競艇 #ボートレース #競艇予想"
+SEP = "━━━━━━━━━━━━━━"
+
+
+def x_weight(text: str) -> int:
+    """X の文字数の数え方（半角1・全角2。上限280）。"""
+    return sum(1 if ord(ch) < 0x1100 else 2 for ch in text)
+
+
+def _fit(lines: list[str], tags_options: list[str]) -> str:
+    """タグを付けて 280 に収める。収まらなければタグを短くし、それでも長ければタグを外す。"""
+    for tags in tags_options + [""]:
+        text = "\n".join(lines + ([tags] if tags else []))
+        if x_weight(text) <= 280:
+            return text
+    return "\n".join(lines)
+
+
+def _race(d: dict) -> str:
+    t = f" {d['close_time']}" if d.get("close_time") else ""
+    return f"{d.get('venue', '')}{d.get('race', '')}R{t}"
+
+
+def answer_post(summary: dict) -> str:
+    if not summary:
+        return ""
+    lines = [
+        "おはようございます、ミナモです☀️",
+        f"昨日({summary['date_disp']})の答え合わせです📝",
+        f"危ない1号艇：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました",
+    ]
+    if summary.get("manshuu_total"):
+        lines.append(f"万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
+    if summary["boat1_total"] and summary["boat1_flew"] / summary["boat1_total"] < 0.6:
+        lines.append("昨日はちょっと読み違えました…今日も見直してがんばります💦")
+    else:
+        lines.append("外れたレースもぜんぶ公開しています")
+    return _fit(lines, [TAGS])
+
+
+def today_post(data: dict) -> str:
+    danger = (data.get("all_danger") or [])[:3]
+    manshuu = (data.get("all_manshuu") or [])[:3]
+    if not danger:
+        return ""
+    lines = ["今朝の水面、読んできました🌊", "今日いちばん危なそうな1号艇はこの3つ👇"]
+    for i, d in enumerate(danger):
+        lines.append(f"{'①②③'[i]}{_race(d)}")
+    if manshuu:
+        lines.append("荒れそうなのは " + "・".join(f"{m.get('venue', '')}{m.get('race', '')}R" for m in manshuu))
+    lines.append("ぜんぶの注目レースと買い目はnoteにまとめました📰")
+    return _fit(lines, [TAGS_LONG, TAGS])
+
+
+def reply_post() -> str:
+    return "今日の1マーク朝刊はこちらです👇\n【ここにnoteの記事のURL】"
+
+
+def note_title(date_str: str) -> str:
+    return f"1マーク朝刊 {int(date_str[4:6])}月{int(date_str[6:8])}日号｜崩れそうな1号艇と荒れそうなレース"
+
+
+def build_post_set(data: dict | None, date_str: str, summary: dict | None = None) -> str:
+    data = data or {}
+    if summary is None:
+        try:
+            from x_verification import get_yesterday_summary
+            summary = get_yesterday_summary()
+        except Exception:  # noqa: BLE001
+            summary = {}
+    parts = [SEP, "✍️ 今日の投稿セット（そのままコピペでOK）", SEP]
+    a = answer_post(summary or {})
+    parts += ["【X ① 昨日の答え合わせ】", a if a else "（昨日の答え合わせはまだできていません。今日はお休みでOK）", ""]
+    t = today_post(data)
+    if t:
+        parts += [f"【X ② 今日の注目】画像：x_top3_{date_str}.jpg を付ける", t, ""]
+    parts += ["【X ③ ②への返信】", reply_post(), ""]
+    parts += ["【note タイトル】", note_title(date_str), ""]
+    parts += ["【note ハッシュタグ】", "#競艇 #ボートレース #競艇予想 #1マーク朝刊", ""]
+    parts += ["【note の有料ライン】",
+              "本文の「ここから有料」の行のところに有料ラインを入れて、その行は消してください。",
+              "無料で出す期間は、有料ラインは入れずにその行だけ消せばOKです。", SEP, ""]
+    return "\n".join(parts)
+
+
+def free_section_html(data: dict | None, summary: dict | None = None) -> str:
+    """note の無料部分（新聞の先頭に置く）。note に貼っても崩れないよう、見出し・段落・箇条書きだけで作る。"""
+    import html as _h
+    data = data or {}
+    if summary is None:
+        try:
+            from x_verification import get_yesterday_summary
+            summary = get_yesterday_summary()
+        except Exception:  # noqa: BLE001
+            summary = {}
+    e = _h.escape
+    out = ['<section id="free">', "<h2>今日の無料ぶん</h2>",
+           "<p>おはようございます、記者のミナモです☀️ 今朝の水面、読んできました。</p>"]
+    if summary:
+        out.append(f"<h3>昨日（{e(summary['date_disp'])}）の答え合わせ</h3><ul>")
+        out.append(f"<li>危ない1号艇：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました</li>")
+        if summary.get("manshuu_total"):
+            out.append(f"<li>万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした</li>")
+        out.append("</ul>")
+    danger = (data.get("all_danger") or [])[:3]
+    if danger:
+        out.append("<h3>危ない1号艇 上位3件</h3><ul>")
+        for d in danger:
+            t = f"（{e(d['close_time'])}締切）" if d.get("close_time") else ""
+            p = f"　負ける確率 {d['lose_prob']}%" if d.get("lose_prob") is not None else ""
+            out.append(f"<li><b>{e(str(d.get('venue', '')))}{d.get('race', '')}R</b>{t} 1号艇 {e(str(d.get('racer', '')))}{p}"
+                       f"<br>{e(str(d.get('reason', '')))}</li>")
+        out.append("</ul>")
+    manshuu = (data.get("all_manshuu") or [])[:3]
+    if manshuu:
+        out.append("<h3>荒れそうなレース 上位3件</h3><ul>")
+        for m in manshuu:
+            t = f"（{e(m['close_time'])}締切）" if m.get("close_time") else ""
+            out.append(f"<li><b>{e(str(m.get('venue', '')))}{m.get('race', '')}R</b>{t}<br>{e(str(m.get('key_reason', '')))}</li>")
+        out.append("</ul>")
+    out.append("<p>ここから下は、ぜんぶの注目レースと買い目です。的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。</p>")
+    out.append('<p style="text-align:center;font-weight:bold">――――― ここから有料 ―――――</p>')
+    out.append("</section>")
+    return "\n".join(out)

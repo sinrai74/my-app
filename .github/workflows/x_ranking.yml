@@ -354,6 +354,7 @@ jobs:
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASS: ${{ secrets.GMAIL_APP_PASS }}
+          ASAHI_DATA_TOKEN: ${{ secrets.ASAHI_DATA_TOKEN }}   # 昨日の答え合わせ（投稿セット・無料部分）を公式 K で作る（2026-12-15）
         run: |
           pip install weasyprint -q 2>/dev/null || true
           DRY=""

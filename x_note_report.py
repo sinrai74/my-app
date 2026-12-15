@@ -1320,6 +1320,13 @@ def generate_html(data: dict, output_path: str) -> None:
     hot_motor   = data.get("hot_motor", [])
     awake_motor = data.get("awakening_motor", [])
     editorial   = _generate_editorial(data)
+    # 【2026-12-15】note の無料部分（昨日の答え合わせ・上位3件）を先頭に置き、「ここから有料」の目印を入れる
+    try:
+        from x_post_set import free_section_html
+        free_html = free_section_html(data)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[無料部分] 作れない: %s", e)
+        free_html = ""
 
     # 新聞本文に「掲載」するレース数は見やすさのため上限を設ける。
     # INDEX/イチオシ/TOP5/CSVは all_danger / all_manshuu（全件）を使い続ける。
@@ -1763,6 +1770,7 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 </div>
 
 <div class="notice">※本紙は公開されている出走表などのデータをもとにした独自の分析です。的中や利益を保証するものではありません。舟券の購入は20歳以上で、無理のない範囲でお楽しみください。</div>
+{free_html}
 
 <!-- ⑪ 目次 -->
 <nav class="toc">
@@ -2359,13 +2367,20 @@ def send_note_report(
             f"#競艇 #ボートレース #競艇予想 #note\n{sep}"
         )
 
-    body = (
+    try:
+        from x_post_set import build_post_set
+        post_set = build_post_set(data, date_str)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[投稿セット] 作れない: %s", e)
+        post_set = ""
+    body = post_set + (
         f"🌅 朝版（Morning Edition）　生成日時: {datetime.now(JST).strftime('%Y/%m/%d %H:%M')}\n"
         "この新聞は朝時点のデータを基に生成されています。掲載内容は当日中変更されません。\n\n"
         f"AI競艇新聞 {date_disp} を生成しました。\n\n"
         "【添付ファイル一覧】\n"
         f"  note.html     ← noteエディタにコピペ\n"
         f"  midashi_{date_str}.jpg ← noteの見出し画像（1280×670）\n"
+        f"  x_top3_{date_str}.jpg  ← Xの「今日の注目」に付ける画像\n"
         f"  newspaper.pdf ← 印刷・保存用PDF\n"
         f"  note.md       ← Markdown版（目次付き）\n"
         f"  danger.csv    ← 危険な1号艇 全データ\n"
@@ -2417,6 +2432,10 @@ def send_note_report(
         mp = generate_midashi(date_str, os.path.join(os.path.dirname(os.path.abspath(html_path)), f"midashi_{date_str}.jpg"))
         if mp and os.path.exists(mp):
             attach_files.append((mp, "image", "jpeg"))
+        from x_midashi import generate_top3
+        tp = generate_top3(data or {}, date_str, os.path.join(os.path.dirname(os.path.abspath(html_path)), f"x_top3_{date_str}.jpg"))
+        if tp and os.path.exists(tp):
+            attach_files.append((tp, "image", "jpeg"))
     except Exception as e:  # noqa: BLE001
         log.warning("[見出し画像] 添付できない: %s", e)
 
