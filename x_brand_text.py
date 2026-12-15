@@ -19,6 +19,7 @@ _REPLACE: list[tuple[str, str]] = [
     ("朝版AI競艇新聞", PAPER_NAME),
     ("AI競艇新聞", PAPER_NAME),
     ("朝刊AI", PAPER_NAME),
+    ("競艇AI", PAPER_NAME),
     (" #AI予想", ""),
     ("#AI予想 ", ""),
     ("#AI予想", ""),
