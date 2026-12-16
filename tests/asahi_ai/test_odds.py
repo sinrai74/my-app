@@ -236,13 +236,42 @@ class TestCapture(unittest.TestCase):
                 return 403, None, "HTTP 403"
             with mock.patch.object(odds, "fetch_html", side_effect=fetch), \
                     mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, pp, r: (pp.parent.mkdir(parents=True, exist_ok=True), pp.write_text("x"))):
+                t0 = clock["t"]
                 st = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 900, sleep=sleep, now=now, news=lambda: {})
-                self.assertTrue(st["blocked"])
+                self.assertTrue(st["paused"])      # 1回目の拒否：30分休んで1回だけ再開（本人 12/16）
+                self.assertTrue(st["blocked"])     # 再開後にまた拒否 → その日は終わり
                 self.assertEqual(st["remaining"], 0)
-                self.assertEqual(len(calls), odds_capture.BLOCK_AFTER)
+                self.assertEqual(len(calls), 2 * odds_capture.BLOCK_AFTER)
+                self.assertGreaterEqual(clock["t"] - t0, dt.timedelta(minutes=odds_capture.PAUSE_MIN))
                 st2 = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 900, sleep=sleep, now=now, news=lambda: {})
             self.assertEqual(st2["status"], "blocked_today")
-            self.assertEqual(len(calls), odds_capture.BLOCK_AFTER)   # 2回目は1件も取りにいかない
+            self.assertEqual(len(calls), 2 * odds_capture.BLOCK_AFTER)   # 止めた後は1件も取りにいかない
+
+    def test_next_run_waits_until_resume(self):
+        """休み中に始まった続きの実行は、再開の時刻まで待ってから取る（待てない長さなら取らずに終わる）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            self._pred(tmp, n=6)
+            clock = {"t": dt.datetime(2026, 11, 24, 8, 0, tzinfo=odds_capture.JST)}
+            def now():
+                return clock["t"]
+            def sleep(s):
+                clock["t"] += dt.timedelta(seconds=s)
+            mark = Path(tmp) / "odds" / "2026" / "2026-11-24" / "_paused.json"
+            mark.parent.mkdir(parents=True)
+            resume = clock["t"] + dt.timedelta(minutes=20)
+            mark.write_text(json.dumps({"resume_at": resume.isoformat()}))
+            first = []
+            def fetch(url):
+                first.append(clock["t"])
+                return 403, None, "HTTP 403"
+            with mock.patch.object(odds, "fetch_html", side_effect=fetch), \
+                    mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, pp, r: (pp.parent.mkdir(parents=True, exist_ok=True), pp.write_text("x"))):
+                st = odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 10, sleep=sleep, now=now, news=lambda: {})
+                self.assertEqual(st["status"], "paused")
+                self.assertEqual(first, [])
+                odds_capture.run(Path(tmp), dt.date(2026, 11, 24), 900, sleep=sleep, now=now, news=lambda: {})
+            self.assertTrue(first and first[0] >= resume)
+            self.assertEqual(len(first), odds_capture.BLOCK_AFTER)   # 休みはもう使ったので、次の拒否でその日は終わり
 
     @unittest.skipUnless(HAS_BS4, "bs4 が無い")
     def test_records_tickets_from_paper_once(self):
@@ -387,4 +416,4 @@ class TestAllRaces(unittest.TestCase):
                     mock.patch.object(odds_capture, "_save_and_push", side_effect=lambda d, pp, r: (pp.parent.mkdir(parents=True, exist_ok=True), pp.write_text("x"))):
                 st = odds_capture.run(Path(tmp2), dt.date(2026, 12, 5), 900, sleep=sleep, now=now, news=lambda: {}, paper=None)
             self.assertTrue(st["blocked"])
-            self.assertEqual(len(calls), odds_capture.BLOCK_AFTER)
+            self.assertEqual(len(calls), 2 * odds_capture.BLOCK_AFTER)

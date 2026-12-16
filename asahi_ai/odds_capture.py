@@ -36,6 +36,7 @@ BLOCK_AFTER = 3            # 拒否（403・429）が3回続いたら、その�
 ALL_RACES_FROM = dt.date(2026, 12, 4)
 ALL_RACES_UNTIL = dt.date(2027, 1, 3)
 BLOCK_CODES = (403, 429)
+PAUSE_MIN = 30            # 拒否が3回続いたら、30分待ってから1回だけ再開する。再開後にまた3回続いたら、その日は終わり（本人 12/16 08:59「そうして」）
 NEWS_BASE = "https://raw.githubusercontent.com/sinrai74/my-app/main/"
 MI_POINT = 25.7   # x_brand_config.MATCH_INDEX_POINTS の危険艇・万舟（同じ値）
 
@@ -191,6 +192,16 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
     blocked_mark = data / "odds" / str(day.year) / day.isoformat() / "_blocked.json"
     if blocked_mark.exists():   # 今日はすでに拒否されて止めた（続きの実行も取りにいかない）
         return {"status": "blocked_today", "remaining": 0}
+    pause_mark = blocked_mark.with_name("_paused.json")
+    if pause_mark.exists():   # 1回目の拒否のあとの休み中なら、再開の時刻まで待つ（この実行の時間の中で待てなければ次の実行へ）
+        try:
+            resume_at = dt.datetime.fromisoformat(json.loads(pause_mark.read_text(encoding="utf-8"))["resume_at"])
+        except Exception:  # noqa: BLE001
+            resume_at = t_start
+        if now() < resume_at:
+            if (resume_at - t_start).total_seconds() >= stop_after_min * 60:
+                return {"status": "paused", "remaining": 0}
+            sleep((resume_at - now()).total_seconds())
     racers = todays_racers(data, day)
     if news is None:   # 本番：AI新聞の紙面と、買い目の元（ranking_cache.json）をネットから読む
         news = lambda: news_races(day, racers=racers)   # noqa: E731
@@ -353,10 +364,25 @@ def run(data: Path, day: dt.date, stop_after_min: float, sleep=time.sleep, now=l
                     stats["odds2_failed"] = stats.get("odds2_failed", 0) + 1
         print(f"ODDS {len(done)}/{len(jobs)} {label} status={rec['capture_status']} n={rec['n_odds']} "
               f"before={rec['minutes_before']}min", flush=True)
+        if refused >= BLOCK_AFTER and not pause_mark.exists():
+            # 1回目の拒否：30分休んでから1回だけ再開する（たまたまの拒否もある。12/12・12/14・12/15 に止まった）
+            resume_at = now() + dt.timedelta(minutes=PAUSE_MIN)
+            _save_and_push(data, pause_mark, {"paused_at": now().isoformat(timespec="seconds"),
+                                              "resume_at": resume_at.isoformat(timespec="seconds"),
+                                              "consecutive_refusals": refused, "last_status": status})
+            stats["paused"] = True
+            print(f"PAUSED consecutive_refusals={refused} resume_in={PAUSE_MIN}min", flush=True)
+            refused = 0
+            if resume_at > limit:
+                stats["remaining"] = len(pending)
+                break
+            sleep((resume_at - now()).total_seconds())
+            continue
         if refused >= BLOCK_AFTER:
-            # 公式サイトに拒否されている。相手の意思に従い、今日はこれ以上取りにいかない（続きの実行も起動しない）
+            # 再開した後にまた拒否された。相手の意思に従い、今日はこれ以上取りにいかない（続きの実行も起動しない）
             _save_and_push(data, blocked_mark, {"blocked_at": now().isoformat(timespec="seconds"),
-                                                "consecutive_refusals": refused, "last_status": status})
+                                                "consecutive_refusals": refused, "last_status": status,
+                                                "after_pause": True})
             stats["blocked"] = True
             print(f"BLOCKED consecutive_refusals={refused}", flush=True)
             break
