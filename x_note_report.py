@@ -1277,22 +1277,38 @@ def _featured_boats_html(d: dict) -> str:
             + (' <span class="icon-badge" title="地元選手">🏠</span>'
                if fb.get("is_local") else '')
             + '</span>'
-            f'<span class="fr-idx">1着指数{fb.get("top1",0):.1f} / '
-            f'2着以内{fb.get("top2",0):.1f} / 3着以内{fb.get("top3",0):.1f}</span></div>'
+            + (f'<span class="fr-idx">1着 {fb.get("top1",0):.0f}% / '
+               f'2着以内 {fb.get("top2",0):.0f}% / 3着以内 {fb.get("top3",0):.0f}%</span></div>'
+               if fb.get("source") == "model" else
+               f'<span class="fr-idx">1着指数{fb.get("top1",0):.1f} / '
+               f'2着以内{fb.get("top2",0):.1f} / 3着以内{fb.get("top3",0):.1f}</span></div>')
             for fb in featured_boats
         )
         fr_html = f'<div class="rc-featured"><div class="fr-title">注目選手</div>{items}</div>'
 
-    table_rows = "".join(
-        f'<tr><td>{lane}号艇</td><td>{idx.get("top1",0):.1f}</td>'
-        f'<td>{idx.get("top2",0):.1f}</td><td>{idx.get("top3",0):.1f}</td></tr>'
-        for lane, idx in sorted(rank_index.items())
-    )
-    table_html = (
-        '<table class="rank-index-table">'
-        '<thead><tr><th>艇</th><th>1着指数</th><th>2着以内指数</th><th>3着以内指数</th></tr></thead>'
-        f'<tbody>{table_rows}</tbody></table>'
-    )
+    mp = d.get("model_place")
+    if mp:   # 【2026-12-17】新しいモデルの確率（%）。注目選手の印と同じ数字
+        table_rows = "".join(
+            f'<tr><td>{lane}号艇</td><td>{v.get("top1",0):.0f}%</td>'
+            f'<td>{v.get("top2",0):.0f}%</td><td>{v.get("top3",0):.0f}%</td></tr>'
+            for lane, v in sorted(mp.items(), key=lambda kv: int(kv[0]))
+        )
+        table_html = (
+            '<table class="rank-index-table">'
+            '<thead><tr><th>艇</th><th>1着</th><th>2着以内</th><th>3着以内</th></tr></thead>'
+            f'<tbody>{table_rows}</tbody></table>'
+        )
+    else:
+        table_rows = "".join(
+            f'<tr><td>{lane}号艇</td><td>{idx.get("top1",0):.1f}</td>'
+            f'<td>{idx.get("top2",0):.1f}</td><td>{idx.get("top3",0):.1f}</td></tr>'
+            for lane, idx in sorted(rank_index.items())
+        )
+        table_html = (
+            '<table class="rank-index-table">'
+            '<thead><tr><th>艇</th><th>1着指数</th><th>2着以内指数</th><th>3着以内指数</th></tr></thead>'
+            f'<tbody>{table_rows}</tbody></table>'
+        )
 
     # 【2026-12-03】AIの買い目（上位10点。直した指数＋出目の表、Project 50）
     tk_html = ""

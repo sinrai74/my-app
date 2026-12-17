@@ -885,10 +885,40 @@ def _fetch_model_preds(race_date: str, opener=None) -> dict:
             out[(int(rid[8:10]), int(rid[10:12]))] = {
                 "upset": 1.0 - sum(sorted(tri)[-MANSHUU_TOP_N_TRI:]),
                 "p1": float(x["p_win"][0]) if x.get("p_win") else None,
+                "p_win": [float(v) for v in x["p_win"]] if x.get("p_win") else None,
+                "in2": _place_probs(tri, 2), "in3": _place_probs(tri, 3),
                 "top10": top10}
         except Exception:  # noqa: BLE001
             continue
     return out
+
+
+def _place_probs(tri: list, k: int) -> list | None:
+    """3連単120通りの確率から、各艇が k 着以内に入る確率（1〜6号艇の順）。"""
+    if len(tri) != 120:
+        return None
+    out = [0.0] * 6
+    for perm, p in zip(MODEL_PERMS, tri):
+        for b in perm.split("-")[:k]:
+            out[int(b) - 1] += p
+    return out
+
+
+def _model_featured(d: dict, pr: dict) -> list | None:
+    """危険な1号艇の注目選手（◎○▲）を新しいモデルの確率で選ぶ（2026-12-17、本人「調整し直せる？」）。
+    1号艇以外で1着の確率が高い順に3艇。11/23〜12/16 の危険艇 470 レースで、◎の1着率 33.4%（見込み 34.6%）。
+    今までの指数の◎は 29.8%（見込み 22.4%）で、見込みが低く出ていた。"""
+    pw, in2, in3 = pr.get("p_win"), pr.get("in2"), pr.get("in3")
+    if not pw or not in2 or not in3:
+        return None
+    names = {int(b.get("lane")): b.get("name", "") for b in (d.get("boats_course_st") or [])}
+    for fb in d.get("featured_boats") or []:
+        names.setdefault(int(fb["lane"]), fb.get("name", ""))
+    lanes = sorted(range(2, 7), key=lambda l: -pw[l - 1])[:3]
+    return [{"lane": l, "name": names.get(l, ""), "mark": m, "composite": round(100 * pw[l - 1], 1),
+             "top1": round(100 * pw[l - 1], 1), "top2": round(100 * in2[l - 1], 1), "top3": round(100 * in3[l - 1], 1),
+             "source": "model"}
+            for m, l in zip("◎○▲", lanes)]
 
 
 def _order_manshuu(upset_list: list, model_upset: dict) -> tuple[list, str]:
@@ -962,6 +992,14 @@ def _apply_model_scores(danger_list: list, upset_list: list, preds: dict, danger
             # 2025・2026 の両方の期間で実際は約10%勝っていた。並び順は p1 のまま）
             d["lose_prob"] = min(int(round(100 * (1 - p1))), LOSE_PROB_MAX)
             d["score"] = d["lose_prob"]
+            fb = _model_featured(d, preds.get(k(d)) or {})
+            if fb:
+                d["featured_boats_index"] = d.get("featured_boats")   # 今までの指数の印（記録用）
+                d["featured_boats"] = fb
+                pr = preds.get(k(d)) or {}
+                d["model_place"] = {str(l): {"top1": round(100 * pr["p_win"][l - 1], 1),
+                                             "top2": round(100 * pr["in2"][l - 1], 1),
+                                             "top3": round(100 * pr["in3"][l - 1], 1)} for l in range(1, 7)}
     if manshuu_order == "model":
         for u in upset_list:
             up = (preds.get(k(u)) or {}).get("upset")
