@@ -134,10 +134,11 @@ def parse_k_results(txt: bytes, ymd: str) -> dict:
             continue
         order = r["order"] if isinstance(r["order"], int) else None
         key = (v, int(r["race_no"]))
+        rr = races.setdefault(key, {"winner": None, "payout": None})
         if order == 1:
-            races.setdefault(key, {"winner": None, "payout": None})["winner"] = int(r["boat_no"])
-        else:
-            races.setdefault(key, {"winner": None, "payout": None})
+            rr["winner"] = int(r["boat_no"])
+        if order is not None and order <= 3:
+            rr.setdefault("top3", []).append(int(r["boat_no"]))
         if r.get("motor_no") is not None:
             motors.setdefault((v, int(r["motor_no"])), []).append((key[1], order))
     return {"races": races, "motors": motors, "venues": sorted(ok_venues)}
@@ -201,6 +202,56 @@ def _manshuu(r: dict) -> bool:
     return (r.get("payout") or 0) > MANSHUU_PAYOUT
 
 
+def _check_marks(items: list[dict], races: dict) -> Optional[dict]:
+    """注目選手（◎○▲）の1着率・3着以内の率（2026-12-18、本人「前日の注目選手の1着率もメールの結果に組み込める？」）。
+    items: [{"venue_num", "race", "rank"(1〜10 の掲載順), "marks": [{"mark","lane","top1"}]}]。
+    top1 は新聞に載せた1着の見込み（%）。無い印は数えない。"""
+    if not items:
+        return None
+    out: dict = {}
+    for scope, lim in (("top10", 10), ("all", None)):
+        acc: dict = {}
+        for it in items:
+            if lim and (it.get("rank") or 99) > lim:
+                continue
+            r = races.get((int(it.get("venue_num", 0)), int(it.get("race", 0))))
+            if not r or r.get("winner") is None:
+                continue
+            for m in it.get("marks") or []:
+                a = acc.setdefault(m.get("mark", "?"), {"n": 0, "win": 0, "top3": 0, "exp": 0.0, "exp_n": 0})
+                a["n"] += 1
+                a["win"] += int(m.get("lane", 0)) == r["winner"]
+                a["top3"] += int(m.get("lane", 0)) in (r.get("top3") or [])
+                if m.get("top1") is not None:
+                    a["exp"] += float(m["top1"])
+                    a["exp_n"] += 1
+        out[scope] = {k: {"n": a["n"], "win": a["win"], "win_rate": _rate(a["win"], a["n"]),
+                          "top3": a["top3"], "top3_rate": _rate(a["top3"], a["n"]),
+                          "exp": round(a["exp"] / a["exp_n"], 1) if a["exp_n"] else None}
+                      for k, a in acc.items()}
+    return out
+
+
+def _check_key_racer(items: list[dict], races: dict) -> Optional[dict]:
+    """万舟警報の注目選手（key_racer）の1着率・3着以内の率。items: [{"venue_num","race","rank","lane"}]"""
+    if not items:
+        return None
+    out: dict = {}
+    for scope, lim in (("top10", 10), ("all", None)):
+        n = win = top3 = 0
+        for it in items:
+            if lim and (it.get("rank") or 99) > lim:
+                continue
+            r = races.get((int(it.get("venue_num", 0)), int(it.get("race", 0))))
+            if not r or r.get("winner") is None or not it.get("lane"):
+                continue
+            n += 1
+            win += int(it["lane"]) == r["winner"]
+            top3 += int(it["lane"]) in (r.get("top3") or [])
+        out[scope] = {"n": n, "win": win, "win_rate": _rate(win, n), "top3": top3, "top3_rate": _rate(top3, n)}
+    return out
+
+
 def check_day(ymd: str, paper: Optional[dict], k: Optional[dict]) -> dict:
     """前の日の新聞の答え合わせ。status: ok / no_paper / invalid / no_result"""
     out: dict = {"date": ymd, "date_disp": f"{ymd[4:6]}/{ymd[6:8]}"}
@@ -224,6 +275,8 @@ def check_day(ymd: str, paper: Optional[dict], k: Optional[dict]) -> dict:
         "hot_motor": _check_motors(paper.get("hot_motor", []), k["motors"]) if "hot_motor" in paper else None,
         "awakening_motor": (_check_motors(paper.get("awakening_motor", []), k["motors"])
                             if "awakening_motor" in paper else None),
+        "danger_marks": _check_marks(paper.get("danger_marks") or [], races),
+        "manshuu_key": _check_key_racer(paper.get("manshuu_key") or [], races),
         "base": {
             "races": len(settled),
             "boat1_lost_rate": _rate(sum(_flew(r) for r in settled), len(settled)),
@@ -314,6 +367,29 @@ def format_report(res: dict) -> tuple[str, str]:
             continue
         lines += ["", f"━━ {label}（3着以内） ━━",
                   f"{m['top3']}/{m['runs']}走（{_pct(m['rate'])}、掲載{m['listed']}機）　参考 目安 50%"]
+    dm = res.get("danger_marks")
+    if dm and (dm.get("all") or {}):
+        lines += ["", "━━ 危険な1号艇の注目選手（1着率／3着以内） ━━"]
+        for scope, label in (("top10", "上位10件"), ("all", "全掲載")):
+            ms = dm.get(scope) or {}
+            if not ms:
+                continue
+            lines.append(f"{label}:")
+            for mk in ("◎", "○", "▲"):
+                m = ms.get(mk)
+                if not m or not m["n"]:
+                    continue
+                exp = f"　見込み {m['exp']:.0f}%" if m.get("exp") is not None else ""
+                lines.append(f"　{mk} 1着 {m['win']}/{m['n']}（{_pct(m['win_rate'])}）{exp}"
+                             f"　3着以内 {m['top3']}/{m['n']}（{_pct(m['top3_rate'])}）")
+    mk_ = res.get("manshuu_key")
+    if mk_ and (mk_.get("all") or {}).get("n"):
+        lines += ["", "━━ 万舟警報の注目選手（1着率／3着以内） ━━"]
+        for scope, label in (("top10", "上位10件"), ("all", "全掲載")):
+            m = mk_.get(scope) or {}
+            if m.get("n"):
+                lines.append(f"{label}: 1着 {m['win']}/{m['n']}（{_pct(m['win_rate'])}）"
+                             f"　3着以内 {m['top3']}/{m['n']}（{_pct(m['top3_rate'])}）")
     skipped = da["no_result"] + ma["no_result"]
     if skipped:
         lines += ["", f"※ 中止・不成立などで結果の無いレースは数えていません（危険{da['no_result']}・万舟{ma['no_result']}）"]

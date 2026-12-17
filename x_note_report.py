@@ -2687,6 +2687,28 @@ def format_poll_tweet(data: dict, variant: str = "race") -> str:
 # エントリポイント
 # ════════════════════════════════════════════════════════════
 
+def _danger_marks(all_danger: list) -> list:
+    """危険な1号艇の各レースの注目選手（◎○▲）を、掲載順つきで残す（AI成績の答え合わせ用）。"""
+    out = []
+    for i, d in enumerate(all_danger, 1):
+        marks = [{"mark": fb.get("mark"), "lane": int(fb.get("lane") or 0), "top1": fb.get("top1")}
+                 for fb in (d.get("featured_boats") or []) if fb.get("lane")]
+        if marks:
+            out.append({"venue_num": d.get("venue_num", 0), "race": d.get("race", 0), "rank": i, "marks": marks})
+    return out
+
+
+def _manshuu_keys(all_manshuu: list) -> list:
+    """万舟警報の注目選手（key_racer「6号艇 名前」）の艇番を、掲載順つきで残す。"""
+    import re as _re
+    out = []
+    for i, u in enumerate(all_manshuu, 1):
+        m = _re.match(r"\s*(\d)\s*号艇", str(u.get("key_racer") or ""))
+        if m:
+            out.append({"venue_num": u.get("venue_num", 0), "race": u.get("race", 0), "rank": i, "lane": int(m.group(1))})
+    return out
+
+
 def _save_daily_stats(data: dict, date_str: str) -> None:
     """
     新聞生成時に掲載ブランド別の件数・レース一覧を daily_stats.json に保存する。
@@ -2747,6 +2769,9 @@ def _save_daily_stats(data: dict, date_str: str) -> None:
             "top10": [_race_key(u) for u in all_manshuu[:10]],
         },
         "ranking": ranking_top10,
+        # 注目選手（AI成績で1着率・3着以内を照らす。2026-12-18 追加）
+        "danger_marks": _danger_marks(all_danger),
+        "manshuu_key": _manshuu_keys(all_manshuu),
         # 激走・覚醒モーター（AI成績＝新聞の答え合わせで、3着以内に来たかを照らす。2026-12-03 追加）
         "hot_motor": [_motor_key(m) for m in data.get("hot_motor", [])],
         "awakening_motor": [_motor_key(m) for m in data.get("awakening_motor", [])],
