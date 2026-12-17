@@ -124,6 +124,89 @@ def generate_top3(data: dict, date_str: str, output_path: str) -> str | None:
         return None
 
 
+def generate_answer(summary: dict, output_path: str) -> str | None:
+    """X の「昨日の答え合わせ」に付ける画像（1200×675、2026-12-18 本人「Xに投稿するのよ」）。
+    危険艇速報・万舟警報の上位10件の結果と、注目選手（◎○▲・万舟の注目）の1着・3着以内。"""
+    if not summary or not summary.get("boat1_total"):
+        return None
+    try:
+        from PIL import Image, ImageDraw
+        from x_image import _get_font
+        import math
+        w, h = 1200, 675
+        img = Image.new("RGB", (w, h), BG)
+        d = ImageDraw.Draw(img)
+        for y0, col in ((h - 64, WAVE1), (h - 32, WAVE2)):
+            pts = [(x, y0 + 9 * math.sin(x / 80 * math.pi)) for x in range(0, w + 1, 8)]
+            d.polygon(pts + [(w, h), (0, h)], fill=col)
+        if os.path.exists(CHAR):
+            ch = Image.open(CHAR).convert("RGB")
+            ch_h = int(h * 0.80)
+            ch = ch.resize((int(ch.width * ch_h / ch.height), ch_h), Image.LANCZOS)
+            mask = Image.new("L", ch.size, 255)
+            for x in range(110):
+                mask.paste(int(255 * x / 110), (x, 0, x + 1, ch.height))
+            img.paste(ch, (w - ch.width + 90, h - ch.height), mask)
+        GRAY = (90, 81, 112)
+        WHITE = (255, 255, 255)
+        x0 = 52
+        dd = summary.get("date_disp", "")
+        try:
+            mm, dy = (int(v) for v in dd.split("/"))
+            dd = f"{mm}月{dy}日"
+        except Exception:  # noqa: BLE001
+            pass
+        d.text((x0, 34), "1マーク朝刊", font=_get_font(26, bold=True), fill=NAVY)
+        d.text((x0, 72), f"{dd}の答え合わせ", font=_get_font(48, bold=True), fill=ORANGE_D)
+
+        def pill(x, y, text, fill):
+            f = _get_font(26, bold=True)
+            tw = d.textlength(text, font=f)
+            d.rounded_rectangle((x, y, x + tw + 30, y + 42), radius=21, fill=fill)
+            d.text((x + 15, y + 6), text, font=f, fill=WHITE)
+            return x + tw + 44
+
+        f_big = _get_font(34, bold=True)
+        f_row = _get_font(30, bold=True)
+        f_num = _get_font(30)
+        y = 160
+        x = pill(x0, y, "危険艇速報 上位10件", NAVY)
+        d.text((x, y + 2), f"1号艇が負けた {summary['boat1_flew']}/{summary['boat1_total']}", font=f_big, fill=NAVY)
+        y += 60
+        marks = ((summary.get("danger_marks") or {}).get("top10") or {})
+        if marks:
+            cols = (x0 + 30, x0 + 110, x0 + 400)
+            d.text((cols[1], y), "1着", font=_get_font(24, bold=True), fill=GRAY)
+            d.text((cols[2], y), "3着以内", font=_get_font(24, bold=True), fill=GRAY)
+            y += 34
+            for mk in ("◎", "○", "▲"):
+                m = marks.get(mk)
+                if not m or not m.get("n"):
+                    continue
+                d.text((cols[0], y), mk, font=f_row, fill=ORANGE_D)
+                d.text((cols[1], y), f"{m['win']}/{m['n']}", font=f_row, fill=NAVY)
+                d.text((cols[1] + 92, y + 2), f"（{m['win_rate']:.0f}%）", font=f_num, fill=GRAY)
+                d.text((cols[2], y), f"{m['top3']}/{m['n']}", font=f_row, fill=NAVY)
+                d.text((cols[2] + 92, y + 2), f"（{m['top3_rate']:.0f}%）", font=f_num, fill=GRAY)
+                y += 44
+        y += 22
+        if summary.get("manshuu_total"):
+            x = pill(x0, y, "万舟警報 上位10件", ORANGE_D)
+            d.text((x, y + 2), f"50倍以上 {summary['manshuu_count']}/{summary['manshuu_total']}", font=f_big, fill=NAVY)
+            y += 60
+            k = ((summary.get("manshuu_key") or {}).get("top10") or {})
+            if k.get("n"):
+                d.text((x0 + 30, y), "注目選手", font=_get_font(26, bold=True), fill=GRAY)
+                d.text((x0 + 170, y - 2), f"1着 {k['win']}/{k['n']}　3着以内 {k['top3']}/{k['n']}",
+                       font=f_row, fill=NAVY)
+        img.save(output_path, quality=92)
+        log.info("[答え合わせ画像] 保存: %s", output_path)
+        return output_path
+    except Exception as e:  # noqa: BLE001
+        log.warning("[答え合わせ画像] 作れなかった: %s", e)
+        return None
+
+
 if __name__ == "__main__":
     import sys
     logging.basicConfig(level=logging.INFO)

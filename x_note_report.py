@@ -2397,6 +2397,7 @@ def send_note_report(
         f"  note.html     ← noteエディタにコピペ\n"
         f"  midashi_{date_str}.jpg ← noteの見出し画像（1280×670）\n"
         f"  x_top3_{date_str}.jpg  ← Xの「今日の注目」に付ける画像\n"
+        f"  x_answer_{date_str}.jpg ← Xの「昨日の答え合わせ」に付ける画像\n"
         f"  newspaper.pdf ← 印刷・保存用PDF\n"
         f"  note.md       ← Markdown版（目次付き）\n"
         f"  danger.csv    ← 危険な1号艇 全データ\n"
@@ -2459,6 +2460,16 @@ def send_note_report(
             attach_files.append((tp, "image", "jpeg"))
     except Exception as e:  # noqa: BLE001
         log.warning("[見出し画像] 添付できない: %s", e)
+    # 【2026-12-18】X の「昨日の答え合わせ」に付ける画像
+    try:
+        from x_midashi import generate_answer
+        from x_verification import get_yesterday_summary
+        ap = generate_answer(get_yesterday_summary(),
+                             os.path.join(os.path.dirname(os.path.abspath(html_path)), f"x_answer_{date_str}.jpg"))
+        if ap and os.path.exists(ap):
+            attach_files.append((ap, "image", "jpeg"))
+    except Exception as e:  # noqa: BLE001
+        log.warning("[答え合わせ画像] 添付できない: %s", e)
 
     for path, mime_type, subtype in attach_files:
         with open(path, "rb") as f:

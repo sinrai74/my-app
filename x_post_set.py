@@ -44,6 +44,9 @@ def answer_post(summary: dict) -> str:
     ]
     if summary.get("manshuu_total"):
         lines.append(f"万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
+    mk = ((summary.get("danger_marks") or {}).get("top10") or {}).get("◎")
+    if mk and mk.get("n"):
+        lines.append(f"注目の◎は1着{mk['win']}回・3着以内{mk['top3']}回（{mk['n']}レース）")
     if summary["boat1_total"] and summary["boat1_flew"] / summary["boat1_total"] < 0.6:
         lines.append("昨日はちょっと読み違えました…今日も見直してがんばります💦")
     else:
@@ -83,7 +86,10 @@ def build_post_set(data: dict | None, date_str: str, summary: dict | None = None
             summary = {}
     parts = [SEP, "✍️ 今日の投稿セット（そのままコピペでOK）", SEP]
     a = answer_post(summary or {})
-    parts += ["【X ① 昨日の答え合わせ】", a if a else "（昨日の答え合わせはまだできていません。今日はお休みでOK）", ""]
+    ah = "【X ① 昨日の答え合わせ】"
+    if a and summary.get("danger_marks"):
+        ah += f"画像：x_answer_{date_str}.jpg を付ける"
+    parts += [ah, a if a else "（昨日の答え合わせはまだできていません。今日はお休みでOK）", ""]
     t = today_post(data)
     if t:
         parts += [f"【X ② 今日の注目】画像：x_top3_{date_str}.jpg を付ける", t, ""]
