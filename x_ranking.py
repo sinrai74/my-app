@@ -880,17 +880,57 @@ def _fetch_model_preds(race_date: str, opener=None) -> dict:
             rid = str(x["race_id"])
             if rid[:8] != race_date:
                 continue
-            tri = x["tri"]
+            raw_tri = x["tri"]
+            tri, p_win = _calibrate_lane1(raw_tri, x.get("p_win"))
             top10 = [MODEL_PERMS[i] for i in sorted(range(len(tri)), key=lambda i: -tri[i])[:10]] if len(tri) == 120 else []
             out[(int(rid[8:10]), int(rid[10:12]))] = {
-                "upset": 1.0 - sum(sorted(tri)[-MANSHUU_TOP_N_TRI:]),
-                "p1": float(x["p_win"][0]) if x.get("p_win") else None,
-                "p_win": [float(v) for v in x["p_win"]] if x.get("p_win") else None,
+                # 荒れやすさは補正前の確率のまま（高配当の確率の式 HIGH_PAY_* は補正前で決めたため）
+                "upset": 1.0 - sum(sorted(raw_tri)[-MANSHUU_TOP_N_TRI:]),
+                "p1": float(p_win[0]) if p_win else None,
+                "p_win": [float(v) for v in p_win] if p_win else None,
                 "in2": _place_probs(tri, 2), "in3": _place_probs(tri, 3),
                 "top10": top10}
         except Exception:  # noqa: BLE001
             continue
     return out
+
+
+# 1号艇の1着確率の補正（2026-12-17、本人「補正入れていいよ」。Project 80）。
+# 朝のモデルは、1号艇をやや弱いと見たレース（20〜45%）で1号艇を1〜3ポイント低く見ていた。
+# 2025年9〜12月・2026年9〜11月（学習に使っていない 30,702 レース）で、帯ごとの「実際−予測」を出し、
+# 帯の中心の間を直線でつないで足す（単調のまま＝危険な1号艇の並び順は変わらない）。
+# 本番 11/23〜12/16（3,681 レース）で確かめ：1着の対数損失 1.1508→1.1493、20〜32% の帯 予測26.4・実際32.6→補正後28.4。
+LANE1_CAL_X = [0.0623, 0.1586, 0.2631, 0.3864, 0.5296, 0.6767, 0.8020]
+LANE1_CAL_D = [0.0435, 0.0077, 0.0227, 0.0185, 0.0024, 0.0002, -0.0050]
+
+
+def _lane1_cal(p1: float) -> float:
+    xs, ds = LANE1_CAL_X, LANE1_CAL_D
+    if p1 <= xs[0]:
+        d = ds[0]
+    elif p1 >= xs[-1]:
+        d = ds[-1]
+    else:
+        i = max(j for j in range(len(xs)) if xs[j] <= p1)
+        d = ds[i] + (ds[i + 1] - ds[i]) * (p1 - xs[i]) / (xs[i + 1] - xs[i])
+    return min(max(p1 + d, 0.005), 0.995)
+
+
+def _calibrate_lane1(tri: list, p_win: list | None) -> tuple[list, list | None]:
+    """1号艇の1着確率を補正し、3連単と1着の確率をそれに合わせて直す。
+    1号艇が1着の目は 新p1/旧p1 倍、それ以外の目は (1−新p1)/(1−旧p1) 倍（合計は1のまま、他の艇どうしの比は変えない）。"""
+    if len(tri) != 120:
+        return tri, p_win
+    p1 = sum(p for perm, p in zip(MODEL_PERMS, tri) if perm[0] == "1")
+    if not (0 < p1 < 1):
+        return tri, p_win
+    q1 = _lane1_cal(p1)
+    a, b = q1 / p1, (1 - q1) / (1 - p1)
+    new_tri = [p * (a if perm[0] == "1" else b) for perm, p in zip(MODEL_PERMS, tri)]
+    new_pw = None
+    if p_win and len(p_win) == 6:
+        new_pw = [q1] + [float(v) * b for v in p_win[1:]]
+    return new_tri, new_pw
 
 
 def _place_probs(tri: list, k: int) -> list | None:
