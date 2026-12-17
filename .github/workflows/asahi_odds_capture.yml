@@ -72,7 +72,7 @@ jobs:
           BF_TO: ${{ inputs.bf_to }}
         run: |
           set -euo pipefail
-          python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 25 --start 00:10 --budget-min 320
+          python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 50 --start 00:10 --budget-min 320   # 間隔25秒→50秒で1晩の量を半分に（本人 2026-12-17）
       - name: Continue backfill if the time budget ran out
         if: always() && inputs.mode == 'beforeinfo_backfill'
         env:
