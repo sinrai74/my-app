@@ -98,7 +98,7 @@ def generate_top3(data: dict, date_str: str, output_path: str) -> str | None:
         label = f"{int(date_str[4:6])}月{int(date_str[6:8])}日　1マーク朝刊"
         d.text((x0, 44), label, font=f_s, fill=NAVY)
         f_h = _get_font(46, bold=True)
-        d.text((x0, 96), "今日の危ない1号艇", font=f_h, fill=ORANGE_D)
+        d.text((x0, 96), "危険艇速報 上位3件", font=f_h, fill=ORANGE_D)
         f_r = _get_font(44, bold=True)
         f_t = _get_font(28)
         y = 176
@@ -113,7 +113,7 @@ def generate_top3(data: dict, date_str: str, output_path: str) -> str | None:
         man = (data.get("all_manshuu") or [])[:3]
         if man:
             y += 14
-            d.text((x0, y), "荒れそう", font=_get_font(30, bold=True), fill=ORANGE_D)
+            d.text((x0, y), "万舟警報", font=_get_font(30, bold=True), fill=ORANGE_D)
             d.text((x0 + 140, y), "・".join(f"{m.get('venue', '')}{m.get('race', '')}R" for m in man),
                    font=_get_font(30, bold=True), fill=NAVY)
         img.save(output_path, quality=92)

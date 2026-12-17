@@ -40,7 +40,7 @@ def answer_post(summary: dict) -> str:
     lines = [
         "おはようございます、ミナモです☀️",
         f"昨日({summary['date_disp']})の答え合わせです📝",
-        f"危ない1号艇：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました",
+        f"危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました",
     ]
     if summary.get("manshuu_total"):
         lines.append(f"万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
@@ -56,11 +56,11 @@ def today_post(data: dict) -> str:
     manshuu = (data.get("all_manshuu") or [])[:3]
     if not danger:
         return ""
-    lines = ["今朝の水面、読んできました🌊", "今日いちばん危なそうな1号艇はこの3つ👇"]
+    lines = ["今朝の水面、読んできました🌊", "危険艇速報の上位3つはこちら👇"]
     for i, d in enumerate(danger):
         lines.append(f"{'①②③'[i]}{_race(d)}")
     if manshuu:
-        lines.append("荒れそうなのは " + "・".join(f"{m.get('venue', '')}{m.get('race', '')}R" for m in manshuu))
+        lines.append("万舟警報は " + "・".join(f"{m.get('venue', '')}{m.get('race', '')}R" for m in manshuu))
     lines.append("ぜんぶの注目レースと買い目はnoteにまとめました📰")
     return _fit(lines, [TAGS_LONG, TAGS])
 
@@ -112,13 +112,13 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
            "<p>おはようございます、記者のミナモです☀️ 今朝の水面、読んできました。</p>"]
     if summary:
         out.append(f"<h3>昨日（{e(summary['date_disp'])}）の答え合わせ</h3><ul>")
-        out.append(f"<li>危ない1号艇：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました</li>")
+        out.append(f"<li>危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました</li>")
         if summary.get("manshuu_total"):
             out.append(f"<li>万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした</li>")
         out.append("</ul>")
     danger = (data.get("all_danger") or [])[:3]
     if danger:
-        out.append("<h3>危ない1号艇 上位3件</h3><ul>")
+        out.append("<h3>危険艇速報 上位3件（1号艇が危ないレース）</h3><ul>")
         for d in danger:
             t = f"（{e(d['close_time'])}締切）" if d.get("close_time") else ""
             p = f"　負ける確率 {d['lose_prob']}%" if d.get("lose_prob") is not None else ""
@@ -127,7 +127,7 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
         out.append("</ul>")
     manshuu = (data.get("all_manshuu") or [])[:3]
     if manshuu:
-        out.append("<h3>荒れそうなレース 上位3件</h3><ul>")
+        out.append("<h3>万舟警報 上位3件（荒れそうなレース）</h3><ul>")
         for m in manshuu:
             t = f"（{e(m['close_time'])}締切）" if m.get("close_time") else ""
             out.append(f"<li><b>{e(str(m.get('venue', '')))}{m.get('race', '')}R</b>{t}<br>{e(str(m.get('key_reason', '')))}</li>")
@@ -149,13 +149,13 @@ def free_section_text(data: dict | None, summary: dict | None = None) -> str:
     L = ["おはようございます、記者のミナモです☀️", "今朝の水面、読んできました🌊", ""]
     if summary:
         L.append(f"【昨日（{summary['date_disp']}）の答え合わせ】")
-        L.append(f"・危ない1号艇：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました")
+        L.append(f"・危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました")
         if summary.get("manshuu_total"):
             L.append(f"・万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
         L.append("")
     danger = (data.get("all_danger") or [])[:3]
     if danger:
-        L.append("【今日の危ない1号艇 上位3件】")
+        L.append("【今日の危険艇速報 上位3件（1号艇が危ないレース）】")
         for i, d in enumerate(danger):
             t = f"（{d['close_time']}締切）" if d.get("close_time") else ""
             p = f"　負ける確率 {d['lose_prob']}%" if d.get("lose_prob") is not None else ""
@@ -165,7 +165,7 @@ def free_section_text(data: dict | None, summary: dict | None = None) -> str:
         L.append("")
     manshuu = (data.get("all_manshuu") or [])[:3]
     if manshuu:
-        L.append("【今日の荒れそうなレース 上位3件】")
+        L.append("【今日の万舟警報 上位3件（荒れそうなレース）】")
         for i, m in enumerate(manshuu):
             t = f"（{m['close_time']}締切）" if m.get("close_time") else ""
             L.append(f"{'①②③'[i]}{m.get('venue', '')}{m.get('race', '')}R{t}")
