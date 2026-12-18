@@ -34,6 +34,39 @@ def _race(d: dict) -> str:
     return f"{d.get('venue', '')}{d.get('race', '')}R{t}"
 
 
+FREE_OPEN_AFTER_MIN = 20  # 最後の締切から何分後に無料公開してよいか（結果の確定を待つ）
+
+
+def free_open_time(data: dict | None) -> str | None:
+    """新聞に載せたレース（危険艇速報・万舟警報の全掲載）の一番遅い締切 + 20分（5分単位に切り上げ）。
+    2026-12-18 本人「朝刊に乗ってる最後のレースが終わったら無料公開してもいいかな？」→「よろしく」。"""
+    times = []
+    for key in ("all_danger", "all_manshuu"):
+        for r in (data or {}).get(key) or []:
+            t = str(r.get("close_time") or "")
+            if len(t) >= 4 and ":" in t:
+                try:
+                    h, m = (int(v) for v in t.split(":")[:2])
+                    times.append(h * 60 + m)
+                except ValueError:
+                    pass
+    if not times:
+        return None
+    v = max(times) + FREE_OPEN_AFTER_MIN
+    v = -(-v // 5) * 5
+    if v >= 24 * 60:  # ミッドナイトの最終レースのあと
+        v -= 24 * 60
+        return f"翌{v // 60}:{v % 60:02d}"
+    return f"{v // 60}:{v % 60:02d}"
+
+
+def free_open_notice(data: dict | None) -> str:
+    t = free_open_time(data)
+    if t:
+        return f"※ この記事は、今日の最後のレースが終わったあと（{t}ごろ）に全部無料で公開します。"
+    return "※ この記事は、今日の最後のレースが終わったあとに全部無料で公開します。"
+
+
 def answer_post(summary: dict) -> str:
     if not summary:
         return ""
@@ -99,7 +132,12 @@ def build_post_set(data: dict | None, date_str: str, summary: dict | None = None
     parts += ["【note 本文（無料部分）ここから下をそのまま貼る】", free_section_text(data, summary), ""]
     parts += ["【note 有料ラインの下】", "今日の新聞（全部の注目レースと買い目）はこちらです👇",
               "（newspaper.pdf を添付。PCで読む人向けに note.html も付けてOK）",
-              "無料で出す期間は、有料ラインを入れずにそのまま公開でOKです。", SEP, ""]
+              "無料で出す期間は、有料ラインを入れずにそのまま公開でOKです。", ""]
+    fo = free_open_time(data)
+    parts += ["【夜の無料公開】",
+              (f"今日は {fo} 以降なら無料公開してOK（新聞のレースの最終締切の20分後）。" if fo
+               else "締切の時刻が分からないので、全場の最終レースが終わってから無料公開してください。"),
+              "note の記事を編集して、有料ラインを外して更新するだけです。", SEP, ""]
     return "\n".join(parts)
 
 
@@ -138,6 +176,7 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
             t = f"（{e(m['close_time'])}締切）" if m.get("close_time") else ""
             out.append(f"<li><b>{e(str(m.get('venue', '')))}{m.get('race', '')}R</b>{t}<br>{e(str(m.get('key_reason', '')))}</li>")
         out.append("</ul>")
+    out.append(f"<p>{e(free_open_notice(data))}</p>")
     out.append("<p>的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。</p>")
     out.append("</section>")
     return "\n".join(out)
@@ -179,5 +218,6 @@ def free_section_text(data: dict | None, summary: dict | None = None) -> str:
                 L.append(f"　{m['key_reason']}")
         L.append("")
     L.append("ぜんぶの注目レースと買い目は、有料部分の新聞（PDF）にまとめています📰")
+    L.append(free_open_notice(data))
     L.append("的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。")
     return "\n".join(L)
