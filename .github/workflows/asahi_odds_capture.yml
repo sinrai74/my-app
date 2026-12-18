@@ -73,19 +73,6 @@ jobs:
         run: |
           set -euo pipefail
           python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 50 --start 00:10 --budget-min 320   # 間隔25秒→50秒で1晩の量を半分に（本人 2026-12-17）
-      - name: Continue backfill if the time budget ran out
-        if: always() && inputs.mode == 'beforeinfo_backfill'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BF_FROM: ${{ inputs.bf_from }}
-          BF_TO: ${{ inputs.bf_to }}
-        run: |
-          S=$(python -c "import json;print(json.load(open('bf_result.json')).get('stopped',''))" 2>/dev/null || echo unknown)
-          echo "stopped=$S"
-          if [ "$S" = "budget" ]; then
-            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
-              -f mode=beforeinfo_backfill -f bf_from="$BF_FROM" -f bf_to="$BF_TO" -f code_ref="$code_commit"
-          fi
       - name: Capture
         id: capture_done
         if: inputs.mode != 'beforeinfo_backfill'
@@ -111,11 +98,9 @@ jobs:
           fi
           if [ "$R" != "0" ]; then
             gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" -f date="$date" -f code_ref="$code_commit"
-          else
-            # その日のオッズの記録が終わった → 夜中の直前情報の収集を起動（00:10 まで待ってから取る。Project 54、12/5）
-            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
-              -f mode=beforeinfo_backfill -f bf_from=2026-09-04 -f bf_to="$date"   # コードはブランチの最新（収集の作りの更新をすぐ使う）
           fi
+          # 夜中の直前情報の収集（Project 54）の自動起動・続きの起動は外した：12/18 に休んだ後も拒否されたため、
+          # 本人の決め（12/17「それでも止まるなら夜の取得を辞めよう」）で夜の取得をやめた（2026-12-19）。
       - name: Remove clone
         if: always()
         run: rm -rf data
