@@ -19,6 +19,8 @@ class TestOriginalEx(unittest.TestCase):
         u, h = ox.request_for("202612182403")
         self.assertEqual(u, "https://omurakyotei.jp/yosou/sp/syussou/?day=20261218&race=03")
         self.assertNotIn("X-Requested-With", h)
+        u, _ = ox.request_for("202612190201")
+        self.assertEqual(u, "https://www.boatrace-toda.jp/xml/kaisai/20261219/race_table_original_01.xml")
 
     def _run(self, codes, ids):
         with tempfile.TemporaryDirectory() as d:

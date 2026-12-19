@@ -46,12 +46,16 @@ COMMON = {
     "21": ("www.boatrace-ashiya.com", "cyokuzen"),
 }
 OMURA = "24"
-VENUES = sorted(list(COMMON) + [OMURA])
-MARKERS = ("まわり足".encode(), "まわり 足".encode())
+TODA = "02"   # XML（xml/kaisai/<日>/race_table_original_<2桁>.xml。rnd=一周・cnr=まわり足・str=直線・ttime=展示）
+VENUES = sorted(list(COMMON) + [OMURA, TODA])
+MARKERS = ("まわり足".encode(), "まわり 足".encode(), b"<rnd>")
 
 
 def request_for(rid: str) -> tuple[str, dict]:
     day, jo, rno = rid[:8], rid[8:10], int(rid[10:12])
+    if jo == TODA:
+        return (f"https://www.boatrace-toda.jp/xml/kaisai/{day}/race_table_original_{rno:02d}.xml",
+                {"User-Agent": UA, "Accept-Language": "ja"})
     if jo == OMURA:
         return (f"https://omurakyotei.jp/yosou/sp/syussou/?day={day}&race={rno:02d}",
                 {"User-Agent": UA, "Accept-Language": "ja"})

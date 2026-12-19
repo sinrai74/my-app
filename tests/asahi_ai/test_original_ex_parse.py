@@ -18,6 +18,11 @@ class TestParse(unittest.TestCase):
         self.assertEqual(r[1]["turn"], 5.6)
         self.assertIsNone(r[2]["straight"])   # 「-」は計測できなかった
 
+    def test_toda_xml(self):
+        x = "<table>" + "".join(f"<record><teiban>{i}</teiban><ttime>6.68</ttime><str>6.9{i}</str><cnr>5.1{i}</cnr><rnd>35.8{i}</rnd></record>" for i in range(1, 7)) + "</table>"
+        r = P.parse(x)
+        self.assertEqual(r[1], {"lap": 35.81, "turn": 5.11, "straight": 6.91, "ex": 6.68, "eval": None})
+
     def test_none(self):
         self.assertEqual(P.parse("<table><tr><td>1</td></tr></table>"), {})
 

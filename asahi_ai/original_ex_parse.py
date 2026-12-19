@@ -31,6 +31,16 @@ def parse(html: bytes | str) -> dict[int, dict]:
         if html[:2] == b"\x1f\x8b":
             html = gzip.decompress(html)
         html = html.decode("utf-8", errors="replace")
+    if "<record>" in html and "<rnd>" in html:   # 戸田の XML
+        out = {}
+        for rec in re.findall(r"<record>(.*?)</record>", html, re.S):
+            def tag(t):
+                m = re.search(rf"<{t}>([^<]*)</{t}>", rec)
+                return _num(m.group(1).strip()) if m else None
+            b = tag("teiban")
+            if b and 1 <= b <= 6:
+                out[int(b)] = {"lap": tag("rnd"), "turn": tag("cnr"), "straight": tag("str"), "ex": tag("ttime"), "eval": None}
+        return out if len(out) >= 5 else {}
     soup = BeautifulSoup(html, "html.parser")
     for table in soup.find_all("table"):
         head = re.sub(r"\s+", "", table.get_text())
