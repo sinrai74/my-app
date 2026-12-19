@@ -15,8 +15,20 @@ on:
         description: "使うコードの commit（空ならこのブランチの最新）。毎朝の予測の CODE_REF に合わせる（Project 46 A8）"
         default: ""
       mode:
-        description: "capture（オッズの記録）か beforeinfo_backfill（過去の直前情報を夜中に少しずつ集める、Project 54）"
+        description: "capture（オッズの記録）か original_ex（各場のサイトのオリジナル展示を集める、Project 84）。beforeinfo_backfill は 12/19 にやめた"
         default: "capture"
+      ox_from:
+        description: "original_ex の始めの日（古い方）"
+        default: "2025-09-01"
+      ox_to:
+        description: "original_ex の終わりの日（空なら昨日。ここから古い方へ取る）"
+        default: ""
+      ox_until:
+        description: "original_ex：この時刻（JST）を過ぎたらやめる"
+        default: "05:40"
+      ox_no_wait:
+        description: "original_ex：true なら 00:10 まで待たない（試し）"
+        default: "false"
       bf_from:
         description: "beforeinfo_backfill の始めの日"
         default: "2026-09-04"
@@ -29,7 +41,8 @@ permissions:
   actions: write   # 6時間の上限に近づいたら、続きの実行を始めるため
 
 concurrency:
-  group: asahi-odds-capture
+  # オリジナル展示の収集はオッズの記録と別の待ち行列（待っている続きの実行を取り消し合わないように）
+  group: ${{ inputs.mode == 'original_ex' && 'asahi-original-ex' || 'asahi-odds-capture' }}
   cancel-in-progress: false
 
 jobs:
@@ -73,9 +86,35 @@ jobs:
         run: |
           set -euo pipefail
           python -B -u -m asahi_ai.beforeinfo_backfill --data data --from "$BF_FROM" --to "$BF_TO" --until 05:40 --interval 50 --start 00:10 --budget-min 320   # 間隔25秒→50秒で1晩の量を半分に（本人 2026-12-17）
+      - name: Original exhibition (venue sites, Project 84)
+        if: inputs.mode == 'original_ex'
+        env:
+          OX_FROM: ${{ inputs.ox_from }}
+          OX_TO: ${{ inputs.ox_to }}
+          OX_UNTIL: ${{ inputs.ox_until }}
+          OX_NO_WAIT: ${{ inputs.ox_no_wait }}
+        run: |
+          set -euo pipefail
+          TO="${OX_TO:-$(TZ=Asia/Tokyo date -d yesterday +%F)}"
+          echo "ox_to=$TO" >> "$GITHUB_ENV"
+          W=""; [ "$OX_NO_WAIT" = "true" ] && W="--no-wait"
+          python -B -u -m asahi_ai.original_ex --data data --from "$OX_FROM" --to "$TO" --until "$OX_UNTIL" --interval 10 --budget-min 320 $W
+      - name: Continue original_ex if the time budget ran out
+        if: always() && inputs.mode == 'original_ex'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OX_FROM: ${{ inputs.ox_from }}
+          OX_UNTIL: ${{ inputs.ox_until }}
+        run: |
+          S=$(python -c "import json;print(json.load(open('ox_result.json')).get('stopped',''))" 2>/dev/null || echo unknown)
+          echo "stopped=$S"
+          if [ "$S" = "budget" ]; then
+            gh workflow run asahi_odds_capture.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}" \
+              -f mode=original_ex -f ox_from="$OX_FROM" -f ox_to="$ox_to" -f ox_until="$OX_UNTIL" -f ox_no_wait=true
+          fi
       - name: Capture
         id: capture_done
-        if: inputs.mode != 'beforeinfo_backfill'
+        if: inputs.mode != 'beforeinfo_backfill' && inputs.mode != 'original_ex'
         env:
           DATE_IN: ${{ inputs.date }}
         run: |
