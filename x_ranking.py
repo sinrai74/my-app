@@ -142,6 +142,57 @@ def load_motor_history() -> dict[tuple[int, int], list[dict]]:
     return history
 
 
+MOTOR_SWAPS = "motor_swaps.json"
+SWAP_MIN_GAP_DAYS = 60   # 入れ替えは年1回。60日以内の再検出は同じ入れ替えとみなす
+
+
+def load_motor_swaps() -> dict[str, str]:
+    """{場コード2桁: 最新の入れ替え日 YYYYMMDD}。無ければ空。"""
+    try:
+        with open(MOTOR_SWAPS, encoding="utf-8") as f:
+            return dict(json.load(f).get("swaps", {}))
+    except (OSError, ValueError):
+        return {}
+
+
+def detect_motor_swaps(motor_seen: dict, race_date: str, swaps: dict[str, str]) -> list[str]:
+    """今日の出走表で、ある場のモーターの半分以上（6基以上を見たとき）が2連率0%なら、今日を入れ替え日にする。
+    変わった場のコードを返す（swaps はその場で書き換える）。"""
+    by_vn: dict[int, list] = {}
+    for (vn, _mno), info in motor_seen.items():
+        if info.get("motor_2rate") is not None:
+            by_vn.setdefault(vn, []).append(info["motor_2rate"])
+    changed = []
+    today = datetime.strptime(race_date, "%Y%m%d")
+    for vn, rates in by_vn.items():
+        if len(rates) < 6 or sum(1 for r in rates if r == 0) / len(rates) < 0.5:
+            continue
+        key = f"{vn:02d}"
+        prev = swaps.get(key)
+        if prev and (today - datetime.strptime(prev, "%Y%m%d")).days < SWAP_MIN_GAP_DAYS:
+            continue
+        swaps[key] = race_date
+        changed.append(key)
+    return changed
+
+
+def save_motor_swaps(swaps: dict[str, str]) -> None:
+    data = {"_note": "各場の最新のモーター入れ替え日（番組表でモーターの半分以上が2連率0%になった日）。"
+                     "激走・覚醒モーターはこの日より前の記録を数えない（2026-12-19、Project 85）",
+            "swaps": dict(sorted(swaps.items()))}
+    with open(MOTOR_SWAPS, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def history_after_swaps(history: dict, swaps: dict[str, str]) -> dict:
+    """入れ替え日より前の記録を除いた履歴（同じ番号でも別のモーターの成績を混ぜない）。"""
+    out = {}
+    for (vn, mno), rows in history.items():
+        since = swaps.get(f"{int(vn):02d}")
+        out[(vn, mno)] = [r for r in rows if not since or str(r.get("date", "")) >= since] if since else rows
+    return out
+
+
 def update_motor_history(race_date: str) -> int:
     """
     指定日の結果データからモーター履歴を motor_history.csv に追記する。
@@ -1248,6 +1299,17 @@ def generate_all_rankings(race_date: Optional[str] = None) -> dict:
     for info in motor_seen.values():
         info["races_today"] = sorted(info["races_today"])
         info["races_today_str"] = "・".join(f"{r}R" for r in info["races_today"])
+
+    # 【2026-12-19】モーターの入れ替え日より前の記録は数えない（同じ番号でも別のモーター。Project 85）
+    try:
+        swaps = load_motor_swaps()
+        changed = detect_motor_swaps(motor_seen, race_date, swaps)
+        if changed:
+            log.info("[モーター入れ替え] 今日から新しいモーター: %s", ",".join(changed))
+            save_motor_swaps(swaps)
+        history = history_after_swaps(history, swaps)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[モーター入れ替え] 確かめられない: %s", e)
 
     # ── ② 激走モーター ───────────────────────────────────
     hot_list: list[dict] = []

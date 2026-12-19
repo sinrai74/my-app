@@ -389,6 +389,7 @@ jobs:
           [ -f buyscore_analysis.json ]  && git add buyscore_analysis.json  || true
           [ -f buyscore_config.json ]    && git add buyscore_config.json    || true
           [ -f daily_stats.json ]        && git add daily_stats.json        || true
+          [ -f motor_swaps.json ]        && git add motor_swaps.json        || true
           git diff --cached --quiet || git commit -m "auto: update history $(date +%Y%m%d-%H%M)"
           # 実行中に main が進んでいても保存できるように、取り込んでから push する（2026-12-02）
           for i in 1 2 3; do
