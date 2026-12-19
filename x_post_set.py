@@ -34,6 +34,26 @@ def _race(d: dict) -> str:
     return f"{d.get('venue', '')}{d.get('race', '')}R{t}"
 
 
+# 【2026-12-19】Sランクの実績と読者向けの一言（本人「よい」、Project 85）。
+# 実績は新聞の危険艇に載ったレースで、今の基準（補正後の1号艇が負ける確率80%以上）を当てはめて数えた。月に1回見直す。
+S_RANK_RECORD = {"period": "9/20〜12/18", "races": 549, "lost": 474}
+
+
+def s_rank_line() -> str:
+    r = S_RANK_RECORD
+    return (f"危険艇のSランク（1号艇が負ける確率80%以上）は、{r['period']}の{r['races']}レースで"
+            f"1号艇が{r['lost']}回負けました（{100 * r['lost'] / r['races']:.0f}%）")
+
+
+def reader_tips() -> list[str]:
+    return [
+        "📊 " + s_rank_line(),
+        "💡 買い目は点数を絞るほど割が良いです。まずは本命3点から",
+        "💡 100倍を超える大穴は売れすぎていて割に合いにくいです",
+        "💡 負けを取り返そうと賭け金を増やす（倍賭け）のはおすすめしません",
+    ]
+
+
 FREE_OPEN_AFTER_MIN = 20  # 最後の締切から何分後に無料公開してよいか（結果の確定を待つ）
 
 
@@ -176,6 +196,7 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
             t = f"（{e(m['close_time'])}締切）" if m.get("close_time") else ""
             out.append(f"<li><b>{e(str(m.get('venue', '')))}{m.get('race', '')}R</b>{t}<br>{e(str(m.get('key_reason', '')))}</li>")
         out.append("</ul>")
+    out.append(f"<p>{e(s_rank_line())}📊</p>")
     out.append(f"<p>{e(free_open_notice(data))}</p>")
     out.append("<p>的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。</p>")
     out.append("</section>")
@@ -217,6 +238,7 @@ def free_section_text(data: dict | None, summary: dict | None = None) -> str:
             if m.get("key_reason"):
                 L.append(f"　{m['key_reason']}")
         L.append("")
+    L.append(s_rank_line() + "📊")
     L.append("ぜんぶの注目レースと買い目は、有料部分の新聞（PDF）にまとめています📰")
     L.append(free_open_notice(data))
     L.append("的中は保証しません。舟券は20歳から、無理のない範囲で楽しんでくださいね。")

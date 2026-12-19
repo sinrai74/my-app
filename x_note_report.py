@@ -1319,11 +1319,24 @@ def _featured_boats_html(d: dict) -> str:
     else:
         note = '確率の高い順（1号艇の1着も含む）。検証（10/1〜12/1）では的中 36%・回収率 83%（100%未満）'
     if cands:
-        tk_html = ('<div class="rc-tickets"><div class="fr-title">AIの買い目（3連単・10点）</div>'
-                   f'<div class="tk-list">{" / ".join(cands)}</div>'
-                   f'<div class="tk-note">{note}</div></div>')
+        # 【2026-12-19】上位3点を「本命3点」として分ける（点数を絞るほど割が良い。本人「よい」、Project 85）
+        main3, rest = cands[:3], cands[3:]
+        rest_html = (f'<div class="tk-list tk-rest">押さえ{len(rest)}点：{" / ".join(rest)}</div>' if rest else "")
+        tk_html = ('<div class="rc-tickets"><div class="fr-title">AIの買い目（3連単）</div>'
+                   f'<div class="tk-list tk-main">本命3点：<b>{" / ".join(main3)}</b></div>'
+                   f'{rest_html}'
+                   f'<div class="tk-note">{note}。点数を絞るほど割が良く、全レースの検証（11/23〜12/16）では'
+                   '本命3点 79%・10点 76%（どちらも100%未満）</div></div>')
 
     return fr_html + table_html + tk_html
+
+
+def _reader_tips_html() -> str:
+    try:
+        from x_post_set import reader_tips
+        return "<br>".join(reader_tips())
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def generate_html(data: dict, output_path: str) -> None:
@@ -1694,6 +1707,9 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 .rc-tickets{{margin-top:8px;background:#1a1a2e;border:1px solid #3949ab;border-radius:6px;padding:8px 10px}}
 .tk-list{{font-family:monospace;font-size:14px;line-height:1.7;word-break:break-word}}
 .tk-note{{font-size:11px;opacity:.7;margin-top:4px}}
+.tk-main b{{color:#ffcc66}}
+.tk-rest{{font-size:12px;opacity:.85}}
+.tips{{color:#cccccc;font-size:.85em;margin:0 0 14px;border-left:3px solid #ffb74d;padding:6px 10px}}
 .rc-featured{{margin-top:10px;background:#132313;border:1px solid #2e7d32;border-radius:6px;padding:8px 10px}}
 .fr-title{{color:#66bb6a;font-weight:bold;font-size:.85em;margin-bottom:6px}}
 .fr-item{{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:.88em}}
@@ -1786,6 +1802,7 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 </div>
 
 <div class="notice">※本紙は公開されている出走表などのデータをもとにした独自の分析です。的中や利益を保証するものではありません。舟券の購入は20歳以上で、無理のない範囲でお楽しみください。</div>
+<div class="tips">{_reader_tips_html()}</div>
 {free_html}
 
 <!-- ⑪ 目次 -->
