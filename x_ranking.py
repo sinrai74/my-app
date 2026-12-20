@@ -23,6 +23,7 @@ import csv
 import json
 import logging
 import os
+import math
 import statistics
 import sys
 from datetime import datetime, timedelta, timezone
@@ -933,6 +934,7 @@ def _fetch_model_preds(race_date: str, opener=None) -> dict:
                 continue
             raw_tri = x["tri"]
             tri, p_win = _calibrate_lane1(raw_tri, x.get("p_win"))
+            tri, p_win = _adjust_mark4(tri, p_win)
             top10 = [MODEL_PERMS[i] for i in sorted(range(len(tri)), key=lambda i: -tri[i])[:10]] if len(tri) == 120 else []
             out[(int(rid[8:10]), int(rid[10:12]))] = {
                 # 荒れやすさは補正前の確率のまま（高配当の確率の式 HIGH_PAY_* は補正前で決めたため）
@@ -982,6 +984,38 @@ def _calibrate_lane1(tri: list, p_win: list | None) -> tuple[list, list | None]:
     if p_win and len(p_win) == 6:
         new_pw = [q1] + [float(v) * b for v in p_win[1:]]
     return new_tri, new_pw
+
+
+# ◎（1号艇以外で1着確率が一番高い艇）が4号艇のときの補正（2026-12-20、Project 90）。
+# 1号艇の1着が50%以下のレースで、◎が4号艇だと 1着が2〜3ポイント・3連対が1〜5ポイント見込みより低かった
+# （2025年9〜12月・2026年9〜11月・本番11/23〜12/16 の3期間とも同じ向き。ほかの印×枠は向きがそろわない）。
+# 4号艇が1着の目を exp(MARK4_A) 倍、2・3着の目を exp(MARK4_B) 倍にし、1号艇が1着の目の合計は変えずに残りを合わせ直す。
+MARK4_A = -0.183
+MARK4_B = -0.077
+
+
+def _adjust_mark4(tri: list, p_win: list | None) -> tuple[list, list | None]:
+    if len(tri) != 120 or not p_win or len(p_win) != 6:
+        return tri, p_win
+    p1 = float(p_win[0])
+    if p1 > 0.5 or max(range(1, 6), key=lambda i: p_win[i]) != 3:
+        return tri, p_win
+    wa, wb = math.exp(MARK4_A), math.exp(MARK4_B)
+    new = []
+    for perm, p in zip(MODEL_PERMS, tri):
+        b = perm.split("-")
+        new.append(p if b[0] == "1" else p * (wa if b[0] == "4" else wb if "4" in b[1:] else 1.0))
+    h1 = sum(p for perm, p in zip(MODEL_PERMS, tri) if perm[0] == "1")
+    rest_old = sum(tri) - h1
+    rest_new = sum(p for perm, p in zip(MODEL_PERMS, new) if perm[0] != "1")
+    if rest_new <= 0:
+        return tri, p_win
+    s = rest_old / rest_new
+    new = [p if perm[0] == "1" else p * s for perm, p in zip(MODEL_PERMS, new)]
+    head_old = [sum(p for perm, p in zip(MODEL_PERMS, tri) if perm[0] == str(i + 1)) for i in range(6)]
+    head_new = [sum(p for perm, p in zip(MODEL_PERMS, new) if perm[0] == str(i + 1)) for i in range(6)]
+    new_pw = [float(p_win[0])] + [float(p_win[i]) * (head_new[i] / head_old[i] if head_old[i] > 0 else 1.0) for i in range(1, 6)]
+    return new, new_pw
 
 
 def _place_probs(tri: list, k: int) -> list | None:
