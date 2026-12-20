@@ -372,6 +372,7 @@ jobs:
         env:
           GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
           GMAIL_APP_PASS: ${{ secrets.GMAIL_APP_PASS }}
+          ASAHI_DATA_TOKEN: ${{ secrets.ASAHI_DATA_TOKEN }}   # 週間レポートを公式 K（asahi-ai-data）で集計する（2026-12-20）
         run: |
           DRY=""
           [ "${{ github.event.inputs.dry_run }}" = "true" ] && DRY="--dry-run"

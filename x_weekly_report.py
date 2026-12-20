@@ -396,17 +396,10 @@ def main() -> None:
     parser.add_argument("--output",  default="weekly_report.png")
     args = parser.parse_args()
 
-    records = load_week_records(args.weeks)
-    agg     = aggregate_weekly(records)
-
-    log.info("[集計] 通知%d件 的中%d件 損益%+d円", agg["total"], agg["hit"], agg["profit"])
-
-    try:
-        generate_weekly_image(agg, args.output, weeks=args.weeks)
-    except Exception as e:
-        log.warning("[週次] 画像生成失敗: %s", e)
-
-    ok = send_weekly(agg, args.output, weeks=args.weeks, dry_run=args.dry_run)
+    # 【2026-12-20】紙面の記録（daily_stats.json）と公式 K で集計する（x_paper_record）。
+    # 今までは荒れ検知の記録（hit_record.csv、7月から無い）を読んでいて、毎週「0件・+0円」だった。
+    from x_paper_record import weekly_report
+    ok = weekly_report(MAIL_TO, dry_run=args.dry_run, image_path=args.output)
     sys.exit(0 if ok else 1)
 
 

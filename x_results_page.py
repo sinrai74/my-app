@@ -705,13 +705,16 @@ def main() -> None:
 
     date_str = args.date or _yesterday_jst()
 
-    # ── 詳細版（後方互換） ──────────────────────────────────
-    html_path = "results.html"
-    summary = generate_results_html(date_str, html_path)
-    ok = send_results_page(html_path, date_str, summary, dry_run=args.dry_run)
+    # 【2026-12-20】詳細版・公開用は、紙面の記録（daily_stats.json）と公式 K で集計する（x_paper_record）。
+    # 今までの集計は荒れ検知の記録（hit_record.csv、7月から無い）を読んでいて「データなし」だった。
+    from x_paper_record import results_pages
+    try:
+        ok = results_pages(date_str, MAIL_TO, dry_run=args.dry_run, public=not args.skip_public)
+    except Exception as e:  # noqa: BLE001
+        log.error("[実績] 生成・送信失敗: %s", e)
+        ok = False
 
-    # ── 【役割分離】公開用ページ ─────────────────────────────
-    if not args.skip_public:
+    if False:  # 旧：hit_record.csv を使う公開用ページ（残しておく）
         try:
             from x_results_public import generate_public_html, generate_public_pdf, send_public_page
             public_html = "ai_result_public.html"
