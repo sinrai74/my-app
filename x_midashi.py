@@ -211,3 +211,113 @@ if __name__ == "__main__":
     import sys
     logging.basicConfig(level=logging.INFO)
     generate_midashi(sys.argv[1] if len(sys.argv) > 1 else "20261216", "midashi.jpg")
+
+
+# ── 前日の注目選手（◎○▲）の結果の画像（2026-12-22 本人「前日の朝刊の注目選手(◎〇▲)とそのレースの結果と配当を
+#    画像でメールで送るようにできる？文字だと文字数制限の関係であまり載せられない」）──
+VENUE_NAMES = {1: "桐生", 2: "戸田", 3: "江戸川", 4: "平和島", 5: "多摩川", 6: "浜名湖", 7: "蒲郡", 8: "常滑",
+               9: "津", 10: "三国", 11: "びわこ", 12: "住之江", 13: "尼崎", 14: "鳴門", 15: "丸亀", 16: "児島",
+               17: "宮島", 18: "徳山", 19: "下関", 20: "若松", 21: "芦屋", 22: "福岡", 23: "唐津", 24: "大村"}
+# 艇の色（1白 2黒 3赤 4青 5黄 6緑）と文字の色
+LANE_COLORS = {1: ((255, 255, 255), (20, 20, 20)), 2: ((30, 30, 30), (255, 255, 255)),
+               3: ((214, 40, 40), (255, 255, 255)), 4: ((30, 90, 200), (255, 255, 255)),
+               5: ((245, 200, 20), (20, 20, 20)), 6: ((30, 150, 70), (255, 255, 255))}
+MARKS_PER_IMAGE = 10
+MARKS_MAX_IMAGES = 4   # X の1投稿に付けられる枚数
+
+
+def marks_result_rows(paper: dict, k: dict) -> list[dict]:
+    """前日の紙面の危険な1号艇（順位順）の ◎○▲ と結果。結果の無いレースは外す。"""
+    races = (k or {}).get("races") or {}
+    rows = []
+    for it in sorted((paper or {}).get("danger_marks") or [], key=lambda x: x.get("rank", 999)):
+        key = (int(it.get("venue_num", 0)), int(it.get("race", 0)))
+        r = races.get(key)
+        if not r or r.get("winner") is None:
+            continue
+        top3 = [int(x) for x in (r.get("top3") or [])[:3]]
+        marks = [(m["mark"], int(m["lane"])) for m in it.get("marks") or []]
+        rows.append({"rank": it.get("rank"), "venue": VENUE_NAMES.get(key[0], str(key[0])), "race": key[1],
+                     "marks": marks, "top3": top3, "payout": int(r.get("payout") or 0)})
+    return rows
+
+
+def generate_marks_results(rows: list[dict], date_disp: str, output_prefix: str) -> list[str]:
+    """10レースずつの画像（最大4枚）。作れたパスのリスト（作れなければ空。朝刊の送信は止めない）。"""
+    if not rows:
+        return []
+    paths = []
+    try:
+        from PIL import Image, ImageDraw
+        from x_image import _get_font
+        rows = rows[:MARKS_PER_IMAGE * MARKS_MAX_IMAGES]
+        pages = [rows[i:i + MARKS_PER_IMAGE] for i in range(0, len(rows), MARKS_PER_IMAGE)][:MARKS_MAX_IMAGES]
+        n_win = sum(1 for r in rows if r["marks"] and r["top3"] and r["marks"][0][1] == r["top3"][0])
+        n_any = sum(1 for r in rows if r["top3"] and any(l == r["top3"][0] for _, l in r["marks"]))
+        GRAY, WHITE, GOLD, PALE = (90, 81, 112), (255, 255, 255), (255, 196, 40), (150, 200, 240)
+        try:
+            mm, dy = (int(v) for v in date_disp.split("/"))
+            dd = f"{mm}月{dy}日"
+        except Exception:  # noqa: BLE001
+            dd = date_disp
+        for pi, page in enumerate(pages):
+            w, row_h, top = 1200, 62, 190
+            h = top + row_h * len(page) + 70
+            img = Image.new("RGB", (w, h), BG)
+            d = ImageDraw.Draw(img)
+            d.text((44, 26), "1マーク朝刊", font=_get_font(26, bold=True), fill=NAVY)
+            title = f"{dd}の注目選手の結果"
+            if len(pages) > 1:
+                title += f"（{pi + 1}/{len(pages)}）"
+            d.text((44, 60), title, font=_get_font(44, bold=True), fill=ORANGE_D)
+            d.text((44, 120), f"危険な1号艇 {len(rows)}レース　◎が1着 {n_win}　◎○▲のどれかが1着 {n_any}",
+                   font=_get_font(26, bold=True), fill=NAVY)
+            cols = {"rank": 44, "race": 120, "marks": 330, "result": 700, "pay": 1150}
+            fh = _get_font(22, bold=True)
+            y = top - 34
+            d.text((cols["rank"], y), "順位", font=fh, fill=GRAY)
+            d.text((cols["race"], y), "レース", font=fh, fill=GRAY)
+            d.text((cols["marks"], y), "注目選手", font=fh, fill=GRAY)
+            d.text((cols["result"], y), "結果（1-2-3着）", font=fh, fill=GRAY)
+            d.text((cols["pay"] - d.textlength("3連単", font=fh), y), "3連単", font=fh, fill=GRAY)
+            f_row, f_lane, f_mark = _get_font(30, bold=True), _get_font(26, bold=True), _get_font(24, bold=True)
+
+            def lane_chip(x, yy, lane, ring=None):
+                bg, fg = LANE_COLORS.get(lane, ((200, 200, 200), (0, 0, 0)))
+                if ring:
+                    d.ellipse((x - 5, yy - 5, x + 47, yy + 47), fill=ring)
+                d.ellipse((x, yy, x + 42, yy + 42), fill=bg, outline=(120, 120, 120))
+                t = str(lane)
+                d.text((x + 21 - d.textlength(t, font=f_lane) / 2, yy + 5), t, font=f_lane, fill=fg)
+
+            for i, r in enumerate(page):
+                yy = top + i * row_h
+                if i % 2 == 0:
+                    d.rectangle((24, yy - 8, w - 24, yy + row_h - 8), fill=(250, 236, 220))
+                win = r["top3"][0] if r["top3"] else None
+                d.text((cols["rank"], yy + 6), f"{r['rank']}", font=f_row, fill=NAVY)
+                d.text((cols["race"], yy + 6), f"{r['venue']}{r['race']}R", font=f_row, fill=NAVY)
+                x = cols["marks"]
+                for mk, lane in r["marks"][:3]:
+                    ring = GOLD if lane == win else (PALE if lane in r["top3"] else None)
+                    d.text((x, yy + 9), mk, font=f_mark, fill=ORANGE_D)
+                    lane_chip(x + 30, yy + 2, lane, ring)
+                    x += 120
+                x = cols["result"]
+                for j, lane in enumerate(r["top3"]):
+                    lane_chip(x, yy + 2, lane)
+                    x += 50
+                    if j < len(r["top3"]) - 1:
+                        d.text((x - 4, yy + 6), "-", font=f_row, fill=GRAY)
+                        x += 18
+                pay = f"{r['payout']:,}円"
+                d.text((cols["pay"] - d.textlength(pay, font=f_row), yy + 6), pay, font=f_row,
+                       fill=ORANGE_D if r["payout"] >= 10000 else NAVY)
+            note = "金のわく＝その印の艇が1着　水色のわく＝2・3着　オレンジの配当＝万舟"
+            d.text((44, h - 50), note, font=_get_font(22), fill=GRAY)
+            path = f"{output_prefix}_{pi + 1}.jpg"
+            img.save(path, quality=92)
+            paths.append(path)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[注目選手の結果画像] 作れない: %s", e)
+    return paths
