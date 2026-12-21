@@ -249,7 +249,25 @@ def marks_result_rows(paper: dict, k: dict) -> list[dict]:
     return rows
 
 
-def generate_marks_results(rows: list[dict], date_disp: str, output_prefix: str) -> list[str]:
+def ranking_result_rows(paper: dict, k: dict) -> list[dict]:
+    """前日の注目ランキング（上位10、順位どおり）の ◎○▲ と結果。◎○▲ は危険な1号艇の記録から引く。"""
+    races = (k or {}).get("races") or {}
+    marks_by = {(int(it.get("venue_num", 0)), int(it.get("race", 0))): it.get("marks") or []
+                for it in (paper or {}).get("danger_marks") or []}
+    rows = []
+    for i, it in enumerate(((paper or {}).get("ranking") or [])[:10], 1):
+        key = (int(it.get("venue_num", 0)), int(it.get("race", 0)))
+        r = races.get(key)
+        if not r or r.get("winner") is None:
+            continue
+        rows.append({"rank": i, "venue": VENUE_NAMES.get(key[0], str(key[0])), "race": key[1],
+                     "marks": [(x["mark"], int(x["lane"])) for x in marks_by.get(key, [])],
+                     "top3": [int(x) for x in (r.get("top3") or [])[:3]], "payout": int(r.get("payout") or 0)})
+    return rows
+
+
+def generate_marks_results(rows: list[dict], date_disp: str, output_prefix: str,
+                           heading: str = "危険な1号艇") -> list[str]:
     """10レースずつの画像（最大4枚）。作れたパスのリスト（作れなければ空。朝刊の送信は止めない）。"""
     if not rows:
         return []
@@ -273,11 +291,11 @@ def generate_marks_results(rows: list[dict], date_disp: str, output_prefix: str)
             img = Image.new("RGB", (w, h), BG)
             d = ImageDraw.Draw(img)
             d.text((44, 26), "1マーク朝刊", font=_get_font(26, bold=True), fill=NAVY)
-            title = f"{dd}の注目選手の結果"
+            title = f"{dd}の{heading}の結果"
             if len(pages) > 1:
                 title += f"（{pi + 1}/{len(pages)}）"
             d.text((44, 60), title, font=_get_font(44, bold=True), fill=ORANGE_D)
-            d.text((44, 120), f"危険な1号艇 {len(rows)}レース　◎が1着 {n_win}　◎○▲のどれかが1着 {n_any}",
+            d.text((44, 120), f"{heading} {len(rows)}レース　注目選手 ◎が1着 {n_win}　◎○▲のどれかが1着 {n_any}",
                    font=_get_font(26, bold=True), fill=NAVY)
             cols = {"rank": 44, "race": 120, "marks": 330, "result": 700, "pay": 1150}
             fh = _get_font(22, bold=True)

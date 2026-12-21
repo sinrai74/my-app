@@ -2378,7 +2378,8 @@ def send_note_report(
         f"  midashi_{date_str}.jpg ← noteの見出し画像（1280×670）\n"
         f"  x_top3_{date_str}.jpg  ← Xの「今日の注目」に付ける画像\n"
         f"  x_answer_{date_str}.jpg ← Xの「昨日の答え合わせ」に付ける画像\n"
-        f"  x_marks_（前日）_1〜4.jpg ← 前日の注目選手（◎○▲）の結果と配当（10レースずつ）\n"
+        f"  x_marks_danger_（前日）_1〜.jpg  ← 前日の危険な1号艇の注目選手（◎○▲）・結果・配当（10レースずつ）\n"
+        f"  x_marks_ranking_（前日）_1.jpg ← 前日の注目ランキングの注目選手（◎○▲）・結果・配当\n"
         f"  newspaper.pdf ← 印刷・保存用PDF\n"
         f"  note.md       ← Markdown版（目次付き）\n"
         f"  danger.csv    ← 危険な1号艇 全データ\n"
@@ -2454,13 +2455,17 @@ def send_note_report(
 
     # 【2026-12-22】前日の注目選手（◎○▲）とそのレースの結果・配当の画像（10レースずつ、最大4枚）
     try:
-        from x_midashi import generate_marks_results, marks_result_rows
+        from x_midashi import generate_marks_results, marks_result_rows, ranking_result_rows
         from x_paper_record import _k_from_data, _load_stats
         y_ymd = (datetime.strptime(date_str, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
-        mrows = marks_result_rows(_load_stats().get(y_ymd) or {}, _k_from_data(y_ymd) or {})
-        for mp in generate_marks_results(mrows, f"{int(y_ymd[4:6])}/{int(y_ymd[6:8])}",
-                                         os.path.join(os.path.dirname(os.path.abspath(html_path)), f"x_marks_{y_ymd}")):
-            attach_files.append((mp, "image", "jpeg"))
+        y_paper, y_k = _load_stats().get(y_ymd) or {}, _k_from_data(y_ymd) or {}
+        y_disp = f"{int(y_ymd[4:6])}/{int(y_ymd[6:8])}"
+        out_dir = os.path.dirname(os.path.abspath(html_path))
+        # 12/22 本人「危険な1号艇と注目ランキングの2種類でお願い」
+        for rows, heading, name in ((marks_result_rows(y_paper, y_k), "危険な1号艇", "x_marks_danger"),
+                                    (ranking_result_rows(y_paper, y_k), "注目ランキング", "x_marks_ranking")):
+            for mp in generate_marks_results(rows, y_disp, os.path.join(out_dir, f"{name}_{y_ymd}"), heading=heading):
+                attach_files.append((mp, "image", "jpeg"))
     except Exception as e:  # noqa: BLE001
         log.warning("[注目選手の結果画像] 添付できない: %s", e)
 
