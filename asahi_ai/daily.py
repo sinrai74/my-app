@@ -165,6 +165,13 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: lis
     tr, va = f[(f["date"] >= t0) & (f["date"] < v0)], f[f["date"] >= v0]
     m = model.StrengthModel().fit(tr, va, pcols)
     out = data_dir / "models" / "pre"
+    # 前の直前のモデルを models/pre_prev に残す（2026-12-22）。月曜は学習が朝の予測（6:53）より後に終わることがあり、
+    # その日の朝の予測は前のモデルなので、直前の予測は前のモデル（pre_prev）で作る（pre._Day）。
+    if (out / "meta.json").exists():
+        import shutil
+        prev = data_dir / "models" / "pre_prev"
+        shutil.rmtree(prev, ignore_errors=True)
+        shutil.copytree(out, prev)
     out.mkdir(parents=True, exist_ok=True)
     m.booster.save_model(str(out / "model.txt"), num_iteration=m.booster.best_iteration)
     txt = (out / "model.txt").read_bytes()

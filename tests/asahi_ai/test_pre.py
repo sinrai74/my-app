@@ -85,6 +85,22 @@ class TestPre(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(pre.predict(Path(t), dt.date(2026, 12, 1), "202612010101", b"x")["status"], "no_pre_model")
 
+    def test_uses_pre_prev_when_retrained_after_morning(self):
+        """学習が朝の予測より後に終わった日：pre は新しい元・pre_prev が朝の元 → pre_prev で作る（12/21 の止まり）。"""
+        import shutil
+        from asahi_ai import pre
+        from tests.asahi_ai.test_beforeinfo import page
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            d = _setup(tmp, base_sha="OLD", morning_sha="OLD")
+            shutil.copytree(tmp / "models" / "pre", tmp / "models" / "pre_prev")
+            meta = json.loads((tmp / "models" / "pre" / "meta.json").read_text())
+            meta["base_model_sha256"] = "NEW"
+            (tmp / "models" / "pre" / "meta.json").write_text(json.dumps(meta))
+            rec = pre.predict(tmp, d, "202612010101", page().encode())
+            self.assertEqual(rec["status"], "ok", rec)
+            self.assertEqual(rec["base_model_sha256"], "OLD")
+
 
 if __name__ == "__main__":
     unittest.main()

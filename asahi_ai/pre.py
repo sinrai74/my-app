@@ -34,7 +34,6 @@ class _Day:
         mdir = data / "models" / "pre"
         if not (mdir / "meta.json").exists():
             raise PreUnavailable("no_pre_model")
-        self.model = LoadedModel.load(mdir)
         pred = data / "predictions" / str(day.year) / f"{day.isoformat()}.jsonl"
         fcsv = data / "features" / str(day.year) / f"{day.isoformat()}.csv.gz"
         if not pred.exists() or not fcsv.exists():
@@ -42,7 +41,17 @@ class _Day:
         first = json.loads(pred.read_text(encoding="utf-8").splitlines()[0])
         self.morning_sha = first.get("model_sha256")
         self.lag = first.get("lag_used")
-        if self.morning_sha != self.model.meta.get("base_model_sha256"):
+        # 朝の予測の元のモデルに合う直前のモデルを使う。学習が朝の予測より後に終わった日（月曜）は、
+        # 前の直前のモデル（models/pre_prev、学習のときに残す）が合う（2026-12-22。12/21 に全レース止まった）。
+        self.model = None
+        for d in (mdir, data / "models" / "pre_prev"):
+            if not (d / "meta.json").exists():
+                continue
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+            if meta.get("base_model_sha256") == self.morning_sha:
+                self.model = LoadedModel.load(d)
+                break
+        if self.model is None:
             raise PreUnavailable("base_model_mismatch")
         self.f = pd.read_csv(io.BytesIO(gzip.decompress(fcsv.read_bytes())), dtype={"race_id": str, "racer_no": str})
         base = [c for c in self.model.features if c not in beforeinfo.EX + beforeinfo.WAVE + beforeinfo.COURSE]
