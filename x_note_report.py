@@ -1755,14 +1755,6 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 .footer-page{{color:#3a3a3a;font-size:.85em;margin-bottom:4px}}
 .footer-note{{color:#3a3a3a;font-size:.85em}}
 .notice{{color:#bbbbbb;font-size:.85em;margin:8px 0 14px;border-left:3px solid #666;padding:6px 10px}}
-/* レース検索（⑪） */
-.search-box{{margin-bottom:16px}}
-.search-box input{{width:100%;padding:12px 14px;border-radius:8px;
-  border:1px solid var(--border);background:var(--card);color:var(--text);
-  font-size:.95em}}
-.search-box input::placeholder{{color:var(--gray)}}
-.search-box input:focus{{outline:none;border-color:var(--accent)}}
-.search-count{{color:var(--accent);font-size:.82em;margin-top:6px;padding-left:4px}}
 /* 目次（⑪） */
 .toc{{background:var(--card);border:1px solid var(--border);border-radius:10px;
   padding:16px 18px;margin-bottom:20px}}
@@ -1784,7 +1776,7 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 <div class="cover">
   <div class="morning-badge">🌅 朝版（Morning Edition）</div>
   <h1>📰 AI競艇新聞</h1>
-  <div class="date">{date_disp}発行　{now_str}生成　毎朝7時更新</div>
+  <div class="date">{date_disp}　{now_str}発行</div>
   <div class="morning-notice">この新聞は朝時点のデータを基に生成されています。掲載内容は当日中変更されません。</div>
   <div class="kpi-grid">
     <div class="kpi"><div class="kn s">{s_d}</div><div class="kl">危険Sランク</div></div>
@@ -1792,13 +1784,6 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
     <div class="kpi"><div class="kn hot">{len(hot_motor)}</div><div class="kl">激走モーター</div></div>
     <div class="kpi"><div class="kn awake">{len(awake_motor)}</div><div class="kl">覚醒モーター</div></div>
   </div>
-</div>
-
-<!-- ⑪ レース検索 -->
-<div class="search-box">
-  <input type="text" id="race-search" placeholder="🔍 会場名・レース番号で検索（例: 三国10）"
-         oninput="filterRaces(this.value)">
-  <div id="search-result-count" class="search-count"></div>
 </div>
 
 <div class="notice">※本紙は公開されている出走表などのデータをもとにした独自の分析です。的中や利益を保証するものではありません。舟券の購入は20歳以上で、無理のない範囲でお楽しみください。</div>
@@ -1905,7 +1890,7 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 <div class="footer">
   <div class="footer-line">AI競艇新聞 | 全レース機械学習分析 | 毎日更新</div>
   <div class="footer-meta">
-    生成日時: {date_disp} {now_str}　|　AI Engine v3.0　|
+    発行: {date_disp} {now_str}　|　AI Engine v3.0　|
     総データ件数: {len(all_danger)+len(all_manshuu)+len(hot_motor)+len(awake_motor)}件　|
     対象開催場数: {len(venue_conditions)}場
   </div>
@@ -1917,28 +1902,6 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 <a href="#top" id="back-to-top" title="トップへ戻る">▲</a>
 
 <script>
-function filterRaces(keyword) {{
-  var kw = keyword.trim().toLowerCase();
-  var rows = document.querySelectorAll('.idx-row');
-  var visibleCount = 0;
-  rows.forEach(function(row) {{
-    var raceText = row.querySelector('.idx-race');
-    var text = raceText ? raceText.textContent.toLowerCase() : '';
-    if (kw === '' || text.indexOf(kw) !== -1) {{
-      row.style.display = '';
-      visibleCount++;
-    }} else {{
-      row.style.display = 'none';
-    }}
-  }});
-  var counter = document.getElementById('search-result-count');
-  if (kw === '') {{
-    counter.textContent = '';
-  }} else {{
-    counter.textContent = visibleCount + '件ヒット';
-  }}
-}}
-
 window.addEventListener('scroll', function() {{
   var btn = document.getElementById('back-to-top');
   if (window.scrollY > 400) {{
@@ -2075,7 +2038,7 @@ def generate_pdf(html_path: str, pdf_path: str) -> bool:
             # タイトル
             t = f"AI競艇新聞  {date_disp}"
             draw.text((W//2 - txt_w(t, fhd)//2, y[0]+12), t, font=fhd, fill=C_WHITE)
-            sub = "全レースAI分析 | 毎朝7時更新"
+            sub = "全レースAI分析"
             draw.text((W//2 - txt_w(sub, fxs)//2, y[0]+56), sub, font=fxs, fill=C_GRAY)
             y[0] += 100
 
@@ -2233,7 +2196,7 @@ def generate_markdown(data: dict, output_path: str) -> None:
     lines = [
         f"# 📰 AI競艇新聞 {date_disp}",
         "",
-        f"🌅 **朝版（Morning Edition）**　生成日時: {datetime.now(JST).strftime('%Y/%m/%d %H:%M')}",
+        f"🌅 **朝版（Morning Edition）**　{datetime.now(JST).strftime('%Y/%m/%d %H:%M')} 発行",
         "",
         "> この新聞は朝時点のデータを基に生成されています。掲載内容は当日中変更されません。",
         "",
