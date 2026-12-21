@@ -15,6 +15,7 @@ def _paper():
 
 
 def test_collect_and_summarize():
+    R.MODEL_START = "20261201"
     stats = {"20261219": _paper(), "20261218": _paper()}
     k = _k([1, 2, 2, 3, 1, 2, 4, 1, 2, 5], [500, 12000, 3000, 40000, 900, 2000, 15000, 700, 2500, 8000])
     recs = R.collect("20261219", 7, stats, k_loader=lambda d: k)
@@ -29,5 +30,6 @@ def test_collect_and_summarize():
 
 
 def test_missing_result_day_is_skipped():
+    R.MODEL_START = "20261201"
     stats = {"20261219": _paper()}
     assert R.collect("20261219", 7, stats, k_loader=lambda d: None) == []

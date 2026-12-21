@@ -88,11 +88,18 @@ def day_record(ymd: str, paper: Optional[dict], k: Optional[dict]) -> Optional[d
             "base": res["base"], "ranking": ranking}
 
 
+# 新聞の危険な1号艇・万舟警報の並びが新しいモデルになった日（main f40f642、12/10 の新聞から）。
+# それより前は古いルールの紙面なので、実績には数えない（本人 12/21「旧モデルの分を含むので消すか…」）。
+MODEL_START = "20261210"
+
+
 def collect(end: str, days: int, stats: Optional[dict] = None,
             k_loader: Callable[[str], Optional[dict]] = _k_from_data) -> list[dict]:
     stats = _load_stats() if stats is None else stats
     out = []
     for ymd in _days_back(end, days):
+        if ymd < MODEL_START:
+            continue
         paper = stats.get(ymd)
         if not paper:
             continue
@@ -168,7 +175,7 @@ th{color:var(--sub);font-weight:500;font-size:12px}td.l,th.l{text-align:left}
 
 
 def render_html(target: str, periods: dict, daily: list[dict], public: bool = False) -> str:
-    """periods: {"今日": summary, "7日": ..., "30日": ..., "90日": ...}。daily: 新しい順の日ごとの記録。"""
+    """periods: {"今日": summary, "7日": ..., "30日": ..., "12/10から": ...}。daily: 新しい順の日ごとの記録。"""
     today = periods.get("今日") or {}
     t_disp = f"{target[4:6]}/{target[6:8]}"
     gen = datetime.now(JST).strftime("%m/%d %H:%M")
@@ -202,7 +209,8 @@ def render_html(target: str, periods: dict, daily: list[dict], public: bool = Fa
             f'<td>{_p(mk.get("win_rate"))}</td></tr>')
     period_html = ('<table><tr><th class="l">期間</th><th>危険な1号艇<br>1号艇が負け</th><th>全レース</th>'
                    '<th>万舟警報<br>万舟</th><th>全レース</th><th>◎の1着</th></tr>' + "".join(rows) + '</table>'
-                   '<p class="note">危険な1号艇・万舟警報は、それぞれ紙面の上位10レース。「全レース」はその日に行われた全レースの割合（くらべる目安）。</p>')
+                   '<p class="note">危険な1号艇・万舟警報は、それぞれ紙面の上位10レース。「全レース」は、紙面に載せていないレースも含めた、その日に行われた全部のレースでの割合（くらべる目安）。'
+                   f'{MODEL_START[4:6]}/{MODEL_START[6:8]}（今のAIの紙面になった日）より前は数えていません。</p>')
 
     s30 = periods.get("30日") or {}
     mark_rows = "".join(
@@ -245,8 +253,9 @@ def build_periods(target: str, stats: Optional[dict] = None, k_loader=_k_from_da
     by = {r["date"]: r for r in recs}
     def within(n):
         return [by[d] for d in _days_back(target, n) if d in by]
+    since = f"{MODEL_START[4:6]}/{MODEL_START[6:8]}"
     periods = {"今日": summarize(within(1)), "7日": summarize(within(7)),
-               "30日": summarize(within(30)), "90日": summarize(recs)}
+               "30日": summarize(within(30)), f"{since}から": summarize(recs)}
     return periods, sorted(recs, key=lambda r: r["date"], reverse=True)
 
 
