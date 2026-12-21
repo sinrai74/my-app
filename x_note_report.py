@@ -2334,6 +2334,7 @@ def send_note_report(
     data: Optional[dict] = None,
 ) -> bool:
     date_disp = f"{date_str[4:6]}/{date_str[6:8]}"
+    paper_name = f"朝刊{date_str[:4]}.{date_str[4:6]}.{date_str[6:8]}"
     subject   = f"🌅 【朝版】AI競艇新聞 {date_disp}（note用）"
 
     # X投稿候補テキストを生成
@@ -2374,23 +2375,23 @@ def send_note_report(
         "この新聞は朝時点のデータを基に生成されています。掲載内容は当日中変更されません。\n\n"
         f"AI競艇新聞 {date_disp} を生成しました。\n\n"
         "【添付ファイル一覧】\n"
-        f"  note.html     ← noteエディタにコピペ\n"
+        f"  {paper_name}.html ← noteエディタにコピペ\n"
         f"  midashi_{date_str}.jpg ← noteの見出し画像（1280×670）\n"
         f"  x_top3_{date_str}.jpg  ← Xの「今日の注目」に付ける画像\n"
         f"  x_answer_{date_str}.jpg ← Xの「昨日の答え合わせ」に付ける画像\n"
         f"  x_marks_danger_（前日）_1〜.jpg  ← 前日の危険な1号艇の注目選手（◎○▲）・結果・配当（10レースずつ）\n"
         f"  x_marks_ranking_（前日）_1.jpg ← 前日の注目ランキングの注目選手（◎○▲）・結果・配当\n"
-        f"  newspaper.pdf ← 印刷・保存用PDF\n"
+        f"  {paper_name}.pdf  ← 印刷・保存用PDF\n"
         f"  note.md       ← Markdown版（目次付き）\n"
         f"  danger.csv    ← 危険な1号艇 全データ\n"
         f"  manshuu.csv   ← 万舟警報 全データ\n"
         f"  motor.csv     ← 激走モーター データ\n"
         f"  awake.csv     ← 覚醒モーター データ\n\n"
         "【noteへの貼り付け手順】\n"
-        "  1. note.html をブラウザで開く\n"
+        f"  1. {paper_name}.html をブラウザで開く\n"
         "  2. Ctrl+A → Ctrl+C でコピー\n"
         "  3. noteエディタに貼り付け\n"
-        "  4. newspaper.pdf を記事末尾に添付\n"
+        f"  4. {paper_name}.pdf を記事末尾に添付\n"
     ) + x_post_block
 
     if dry_run:
@@ -2474,8 +2475,13 @@ def send_note_report(
             part = MIMEBase(mime_type, subtype)
             part.set_payload(f.read())
         encoders.encode_base64(part)
-        part.add_header("Content-Disposition", "attachment",
-                        filename=os.path.basename(path))
+        fname = os.path.basename(path)
+        # 12/22 本人「朝刊のファイルの名前を 朝刊2026.12.22 の形にして」：新聞の HTML と PDF だけ名前を変える
+        if path == html_path:
+            fname = f"{paper_name}.html"
+        elif pdf_path and path == pdf_path:
+            fname = f"{paper_name}.pdf"
+        part.add_header("Content-Disposition", "attachment", filename=("utf-8", "", fname))
         msg.attach(part)
 
     try:
