@@ -227,10 +227,17 @@ MARKS_MAX_IMAGES = 4   # X の1投稿に付けられる枚数
 
 
 def marks_result_rows(paper: dict, k: dict) -> list[dict]:
-    """前日の紙面の危険な1号艇（順位順）の ◎○▲ と結果。結果の無いレースは外す。"""
+    """前日の紙面の危険な1号艇（記事に載ったレース、順位順）の ◎○▲ と結果。結果の無いレースは外す。"""
     races = (k or {}).get("races") or {}
     rows = []
-    for it in sorted((paper or {}).get("danger_marks") or [], key=lambda x: x.get("rank", 999)):
+    items = sorted((paper or {}).get("danger_marks") or [], key=lambda x: x.get("rank", 999))
+    # 新聞の記事に載ったレースだけ（12/22 本人「40レース分もいらない 朝刊に載ってないし」）。
+    # 載ったかの印（shown）が無い古い日は、記事の上限の20件まで。
+    if any("shown" in it for it in items):
+        items = [it for it in items if it.get("shown")]
+    else:
+        items = items[:20]
+    for it in items:
         key = (int(it.get("venue_num", 0)), int(it.get("race", 0)))
         r = races.get(key)
         if not r or r.get("winner") is None:

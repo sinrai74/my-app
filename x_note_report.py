@@ -2698,7 +2698,10 @@ def _danger_marks(all_danger: list) -> list:
         marks = [{"mark": fb.get("mark"), "lane": int(fb.get("lane") or 0), "top1": fb.get("top1")}
                  for fb in (d.get("featured_boats") or []) if fb.get("lane")]
         if marks:
-            out.append({"venue_num": d.get("venue_num", 0), "race": d.get("race", 0), "rank": i, "marks": marks})
+            # shown：新聞の記事（危険な1号艇のカード）に載ったか（2026-12-22、前日の注目選手の結果の画像に使う）
+            shown = _DANGER_CARD_KEYS is None or (d.get("venue", ""), d.get("race", "")) in _DANGER_CARD_KEYS
+            out.append({"venue_num": d.get("venue_num", 0), "race": d.get("race", 0), "rank": i, "marks": marks,
+                        "shown": bool(shown)})
     return out
 
 
