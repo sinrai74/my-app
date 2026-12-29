@@ -163,7 +163,7 @@ def pick_upset(preds_lines: list[str], date_str: str, n: int = UPSET_N) -> list[
 
 
 def _maetsuke(date_str: str, opener=None) -> set:
-    """3〜6号艇に前付けの多い選手（features の r365_mae が 0.5 以上）がいるレースの race_id。"""
+    """3〜6号艇に前付けの多い選手（features の r365_mae（全出走に対する前付けの割合）が 0.25 以上。深川真二は 0.46）がいるレースの race_id。"""
     iso = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
     raw = _get(f"features/{date_str[:4]}/{iso}.csv.gz", opener)
     out = set()
@@ -173,7 +173,7 @@ def _maetsuke(date_str: str, opener=None) -> set:
         import csv
         for row in csv.DictReader(io.StringIO(gzip.decompress(raw).decode("utf-8"))):
             v = row.get("r365_mae")
-            if v not in (None, "") and int(float(row.get("lane") or 0)) >= 3 and float(v) >= 0.5:
+            if v not in (None, "") and int(float(row.get("lane") or 0)) >= 3 and float(v) >= 0.25:
                 out.add(str(row["race_id"]).split(".")[0])
     except Exception:  # noqa: BLE001
         return set()
