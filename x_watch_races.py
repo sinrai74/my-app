@@ -112,3 +112,90 @@ def build_watch_block(date_str: str, opener=None) -> str:
     return (head + "\n".join(lines) + "\n\n"
             "・どれも3連単1点（1位の目）。まだ確かめ中の買い方で、過去2年の作り直した予測で回収率105%前後。偶然の可能性も残る。\n"
             "・R31：1位の目15%以上で2着が4〜6号艇／R32a：女子戦の1〜4Rで1位の目15%以上／R32b：R31のうち1着艇の展示タイムが一番速い。\n\n")
+
+
+# ── 荒れやすいレース 20（2026-12-30 本人「その20レースに1着になりそうな選手を載せて、そこからはこっちで確認する」）──
+# 荒れやすさ＝1 − 3連単の上位20通りの確率の合計（補正前の朝の予測）。過去2年で、この上位20レースは
+# 3連単30倍以上が69%（全体44%）・万舟24%。ただし買い目を機械的に買うと回収率は77%前後（Project 100）。
+UPSET_N = 20
+
+
+def _names(date_str: str) -> dict:
+    """{(場, レース): {艇番: 選手名}}。asahi-ai-data の公式 B から。読めなければ空。"""
+    try:
+        from x_program_fallback import fetch_b_programs_from_data
+        out = {}
+        for p in fetch_b_programs_from_data(date_str) or []:
+            out[(int(p["race_stadium_number"]), int(p["race_number"]))] = {
+                int(b["racer_boat_number"]): str(b.get("racer_name") or "").replace("　", "").replace(" ", "")
+                for b in p.get("boats") or []}
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def pick_upset(preds_lines: list[str], date_str: str, n: int = UPSET_N) -> list[dict]:
+    out = []
+    for line in preds_lines:
+        try:
+            x = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        rid = str(x.get("race_id", ""))
+        if rid[:8] != date_str:
+            continue
+        cl = x.get("race_closed_at")
+        if cl and str(x.get("prediction_cutoff_at", ""))[:19].replace("T", " ") >= cl:
+            continue
+        t = [float(v) for v in (x.get("tri") or [])]
+        tot = sum(t)
+        if len(t) != 120 or tot <= 0:
+            continue
+        t = [v / tot for v in t]
+        pw = [sum(t[i] for i in range(120) if PS[i][0] == str(L)) for L in range(1, 7)]
+        out.append({"rid": rid, "vn": int(rid[8:10]), "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]),
+                    "rno": int(rid[10:12]), "deadline": x.get("deadline_time") or "",
+                    "upset": 1.0 - sum(sorted(t)[-20:]), "pw": pw})
+    out.sort(key=lambda r: -r["upset"])
+    top = out[:n]
+    top.sort(key=lambda r: (r["deadline"], r["rid"]))
+    return top
+
+
+def _maetsuke(date_str: str, opener=None) -> set:
+    """3〜6号艇に前付けの多い選手（features の r365_mae が 0.5 以上）がいるレースの race_id。"""
+    iso = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
+    raw = _get(f"features/{date_str[:4]}/{iso}.csv.gz", opener)
+    out = set()
+    if not raw:
+        return out
+    try:
+        import csv
+        for row in csv.DictReader(io.StringIO(gzip.decompress(raw).decode("utf-8"))):
+            v = row.get("r365_mae")
+            if v not in (None, "") and int(float(row.get("lane") or 0)) >= 3 and float(v) >= 0.5:
+                out.add(str(row["race_id"]).split(".")[0])
+    except Exception:  # noqa: BLE001
+        return set()
+    return out
+
+
+def build_upset_block(date_str: str, opener=None, names: dict | None = None) -> str:
+    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    sep = "━━━━━━━━━━━━━━"
+    head = f"{sep}\n🌊 荒れやすいレース {UPSET_N}（1着になりそうな選手つき・いとうさん用）\n{sep}\n"
+    if not raw:
+        return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
+    rows = pick_upset(raw.decode("utf-8").splitlines(), date_str)
+    nm = names if names is not None else _names(date_str)
+    mae = _maetsuke(date_str, opener)
+    lines = []
+    for r in rows:
+        order = sorted(range(6), key=lambda i: -r["pw"][i])[:3]
+        who = "　".join(f"{i + 1}号艇{nm.get((r['vn'], r['rno']), {}).get(i + 1, '')} {r['pw'][i] * 100:.0f}%" for i in order)
+        warn = "　⚠前付けの選手あり" if r["rid"] in mae else ""
+        lines.append(f"{r['deadline']} {r['venue']}{r['rno']}R（荒れ{r['upset'] * 100:.0f}%）　{who}{warn}")
+    return (head + "\n".join(lines) + "\n\n"
+            "・荒れ＝3連単の上位20通り以外で決まる見込み。過去2年、この20レースは30倍以上が約7割・万舟が約4分の1。\n"
+            "・⚠前付け＝3〜6号艇に前付けの多い選手がいる（進入が変わり、予想が外れやすい）。\n"
+            "・1着の見込みが高い順に3艇。モデルの上位の目を機械的に買うと回収率は77%前後なので、展示や気配を見て選ぶ前提。\n\n")

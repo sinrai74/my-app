@@ -24,3 +24,18 @@ def test_r31_and_r32a():
 def test_no_token_message(monkeypatch):
     monkeypatch.delenv("ASAHI_DATA_TOKEN", raising=False)
     assert "読めなかった" in W.build_watch_block("20261229")
+
+
+def test_upset_top_and_names():
+    import itertools
+    lines = []
+    for r in range(1, 13):
+        t = [1.0] * 120
+        if r <= 3:      # 1〜3R は固い（1-2-3 に集中）
+            t[W.PS.index("1-2-3")] = 500.0
+        lines.append(json.dumps({"race_id": f"202612300{r + 100:03d}"[:10] + f"{r:02d}", "deadline_time": f"{8 + r:02d}:00",
+                                 "race_closed_at": "2026-12-30 23:00:00", "prediction_cutoff_at": "2026-12-30T07:00:00+09:00",
+                                 "tri": t}))
+    rows = W.pick_upset(lines, "20261230", n=5)
+    assert len(rows) == 5 and all(r["rno"] >= 4 for r in rows)
+    assert [r["deadline"] for r in rows] == sorted(r["deadline"] for r in rows)
