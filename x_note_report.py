@@ -2370,6 +2370,14 @@ def send_note_report(
     except Exception as e:  # noqa: BLE001
         log.warning("[投稿セット] 作れない: %s", e)
         post_set = ""
+    # 検証中の買い方（R31・R32）の今日の対象レース（2026-12-29 本人「Aで行く」）。いとうさん用で紙面には載せない
+    try:
+        from x_watch_races import build_watch_block
+        watch_block = build_watch_block(date_str)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[対象レース] 作れない: %s", e)
+        watch_block = ""
+    post_set = watch_block + post_set
     body = post_set + (
         f"🌅 朝版（Morning Edition）　生成日時: {datetime.now(JST).strftime('%Y/%m/%d %H:%M')}\n"
         "この新聞は朝時点のデータを基に生成されています。掲載内容は当日中変更されません。\n\n"
@@ -2401,7 +2409,7 @@ def send_note_report(
         _b = body[len(post_set):]
         if x_post_block and x_post_block in _b:
             _b = _b.replace(x_post_block, f"（X投稿候補 {len(x_post_block)} 文字：公開ログには出さない）")
-        print(f"（投稿セット {len(post_set)} 文字：公開ログには出さない）")
+        print(f"（対象レース {len(watch_block)} 文字・投稿セット {len(post_set) - len(watch_block)} 文字：公開ログには出さない）")
         print(_b)
         files = [html_path]
         if pdf_path: files.append(pdf_path)

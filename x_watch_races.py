@@ -1,0 +1,114 @@
+"""検証中の買い方（事前登録 R31・R32）の、今日の対象レースの一覧（2026-12-29 本人「Aで行く」）。
+
+朝刊メールの先頭に足す、いとうさんだけが読む一覧。読者向けの紙面には入れない。
+条件は asahi-ai-data の prereg/r31・prereg/r32 の README と同じ（補正前の朝の予測の3連単の確率を合計1にして使う）：
+  R31 ：1位の目の確率 0.15 以上 かつ その目の2着が4〜6号艇
+  R32a：女子戦（features の n_women が 6）かつ 1〜4R かつ 1位の目の確率 0.15 以上
+  R32b：R31 のうち、1着艇の展示タイムが6艇で一番速いとき（朝には分からないので注意書きだけ）
+公開リポジトリのログにはレース名・買い目を出さない（件数だけ）。
+"""
+from __future__ import annotations
+
+import gzip
+import io
+import itertools
+import json
+import os
+import urllib.request
+
+PS = ["-".join(map(str, p)) for p in itertools.permutations(range(1, 7), 3)]
+VENUE_NAMES = {1: "桐生", 2: "戸田", 3: "江戸川", 4: "平和島", 5: "多摩川", 6: "浜名湖", 7: "蒲郡", 8: "常滑",
+               9: "津", 10: "三国", 11: "びわこ", 12: "住之江", 13: "尼崎", 14: "鳴門", 15: "丸亀", 16: "児島",
+               17: "宮島", 18: "徳山", 19: "下関", 20: "若松", 21: "芦屋", 22: "福岡", 23: "唐津", 24: "大村"}
+P_MIN = 0.15
+
+
+def _get(path: str, opener=None) -> bytes | None:
+    token = os.getenv("ASAHI_DATA_TOKEN", "")
+    if not token:
+        return None
+    req = urllib.request.Request(f"https://api.github.com/repos/sinrai74/asahi-ai-data/contents/{path}",
+                                 headers={"Authorization": f"Bearer {token}",
+                                          "Accept": "application/vnd.github.raw+json", "User-Agent": "asahi-paper"})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=60) as r:
+            return r.read()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _women(date_str: str, opener=None) -> dict:
+    """{race_id: 女子の人数}。features が無い・列が無いときは空。"""
+    iso = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
+    raw = _get(f"features/{date_str[:4]}/{iso}.csv.gz", opener)
+    if not raw:
+        return {}
+    try:
+        import csv
+        text = gzip.decompress(raw).decode("utf-8")
+        out = {}
+        for row in csv.DictReader(io.StringIO(text)):
+            if "n_women" not in row:
+                return {}
+            v = row.get("n_women")
+            if v not in (None, ""):
+                out[str(row["race_id"]).split(".")[0]] = int(float(v))
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def pick(preds_lines: list[str], women: dict, date_str: str) -> list[dict]:
+    """朝の予測の行から、R31・R32a の対象を返す（締切順）。"""
+    out = []
+    for line in preds_lines:
+        try:
+            x = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        rid = str(x.get("race_id", ""))
+        if rid[:8] != date_str:
+            continue
+        cl = x.get("race_closed_at")
+        if cl and str(x.get("prediction_cutoff_at", ""))[:19].replace("T", " ") >= cl:
+            continue
+        t = [float(v) for v in (x.get("tri") or [])]
+        tot = sum(t)
+        if len(t) != 120 or tot <= 0:
+            continue
+        i = max(range(120), key=lambda j: t[j])
+        p = t[i] / tot
+        if p < P_MIN:
+            continue
+        combo = PS[i]
+        rno = int(rid[10:12])
+        r31 = int(combo[2]) >= 4
+        r32a = women.get(rid) == 6 and rno <= 4
+        if not (r31 or r32a):
+            continue
+        out.append({"rid": rid, "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]), "rno": rno,
+                    "deadline": x.get("deadline_time") or "", "combo": combo, "p": p,
+                    "rules": [n for n, ok in (("R31", r31), ("R32a", r32a)) if ok], "head": int(combo[0])})
+    out.sort(key=lambda r: (r["deadline"], r["rid"]))
+    return out
+
+
+def build_watch_block(date_str: str, opener=None) -> str:
+    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    sep = "━━━━━━━━━━━━━━"
+    head = f"{sep}\n🎯 検証中の買い方：今日の対象レース（いとうさん用・紙面には載せない）\n{sep}\n"
+    if not raw:
+        return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
+    rows = pick(raw.decode("utf-8").splitlines(), _women(date_str, opener), date_str)
+    if not rows:
+        return head + "今日は対象のレースがありません。\n\n"
+    lines = []
+    for r in rows:
+        note = ""
+        if "R31" in r["rules"]:
+            note = f"（{r['head']}号艇の展示タイムが一番速ければ R32b にも当たる）"
+        lines.append(f"{r['deadline']} {r['venue']}{r['rno']}R　{r['combo']}　確率{r['p'] * 100:.0f}%　"
+                     f"[{'・'.join(r['rules'])}]{note}")
+    return (head + "\n".join(lines) + "\n\n"
+            "・どれも3連単1点（1位の目）。まだ確かめ中の買い方で、過去2年の作り直した予測で回収率105%前後。偶然の可能性も残る。\n"
+            "・R31：1位の目15%以上で2着が4〜6号艇／R32a：女子戦の1〜4Rで1位の目15%以上／R32b：R31のうち1着艇の展示タイムが一番速い。\n\n")
