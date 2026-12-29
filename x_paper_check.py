@@ -165,14 +165,19 @@ def _rate(n: int, d: int) -> Optional[float]:
 
 def _check_races(keys: list[dict], races: dict, hit: Callable[[dict], bool]) -> dict:
     done, hits, no_result = 0, 0, 0
+    hit_keys = []  # 当たったレース（場の番号, レース番号）。答え合わせに場の名前を出すため（2026-12-29）
     for k in keys:
-        r = races.get((int(k.get("venue_num", 0)), int(k.get("race", 0))))
+        key = (int(k.get("venue_num", 0)), int(k.get("race", 0)))
+        r = races.get(key)
         if not r or r.get("winner") is None:
             no_result += 1
             continue
         done += 1
-        hits += bool(hit(r))
-    return {"listed": len(keys), "done": done, "hit": hits, "rate": _rate(hits, done), "no_result": no_result}
+        if hit(r):
+            hits += 1
+            hit_keys.append(key)
+    return {"listed": len(keys), "done": done, "hit": hits, "rate": _rate(hits, done), "no_result": no_result,
+            "hit_keys": hit_keys}
 
 
 def _check_motors(items: list[dict], motors: dict) -> dict:

@@ -20,13 +20,24 @@ def x_weight(text: str) -> int:
     return sum(1 if ord(ch) < 0x1100 else 2 for ch in text)
 
 
-def _fit(lines: list[str], tags_options: list[str]) -> str:
-    """タグを付けて 280 に収める。収まらなければタグを短くし、それでも長ければタグを外す。"""
+def _fit(lines: list[str], tags_options: list[str], names: list[str] | None = None, names_head: str = "",
+         names_at: int | None = None) -> str:
+    """タグを付けて 280 に収める。収まらなければタグを短くし、それでも長ければタグを外す。
+    names があれば names_at の位置に「names_head＋名前・名前…」の行を入れる。タグを残せるだけ名前を減らし、
+    1つも入らないときはタグを外してでも入れる（2026-12-29 場の名前は検索のため）。"""
+    def build(n, tags):
+        ls = list(lines)
+        if names and n:
+            more = f" ほか{len(names) - n}" if n < len(names) else ""
+            ls.insert(names_at if names_at is not None else len(ls), names_head + "・".join(names[:n]) + more)
+        return "\n".join(ls + ([tags] if tags else []))
+    counts = list(range(len(names), 0, -1)) if names else [0]
     for tags in tags_options + [""]:
-        text = "\n".join(lines + ([tags] if tags else []))
-        if x_weight(text) <= 280:
-            return text
-    return "\n".join(lines)
+        for n in counts:
+            text = build(n, tags)
+            if x_weight(text) <= 280:
+                return text
+    return build(0, "")
 
 
 def _race(d: dict) -> str:
@@ -100,9 +111,23 @@ def answer_post(summary: dict) -> str:
         lines.append(f"注目の◎は1着{mk['win']}回・3着以内{mk['top3']}回（{mk['n']}レース）")
     if summary["boat1_total"] and summary["boat1_flew"] / summary["boat1_total"] < 0.6:
         lines.append("昨日はちょっと読み違えました…今日も見直してがんばります💦")
-    else:
+    names = _hit_names(summary)
+    if not names and not (summary["boat1_total"] and summary["boat1_flew"] / summary["boat1_total"] < 0.6):
         lines.append("外れたレースもぜんぶ公開しています")
-    return _fit(lines, [TAGS])
+    # 場の名前（2026-12-29 本人「検索に引っかかるから」）。文字数のため「外れたレースも…」の行と入れ替える
+    return _fit(lines, [TAGS], names=names, names_head="📍", names_at=len(lines))
+
+
+def _hit_names(summary: dict) -> list[str]:
+    """答え合わせで当たったレースの場の名前（危険艇→万舟の順、重ならないように）。
+    X は文字数が少ないので、レース番号を外して場の名前だけにする（検索に効くのは場の名前）。"""
+    import re
+    out = []
+    for nm in (summary.get("danger_hit_races") or []) + (summary.get("manshuu_hit_races") or []):
+        v = re.sub(r"\d+R$", "", nm)
+        if v and v not in out:
+            out.append(v)
+    return out
 
 
 def today_post(data: dict) -> str:
@@ -174,9 +199,13 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
            "<p>おはようございます、記者のミナモです☀️ 今朝の水面、読んできました。</p>"]
     if summary:
         out.append(f"<h3>昨日（{e(summary['date_disp'])}）の答え合わせ</h3><ul>")
-        out.append(f"<li>危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました</li>")
+        dn = summary.get("danger_hit_races") or []
+        mn = summary.get("manshuu_hit_races") or []
+        out.append(f"<li>危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました"
+                   + (f"（{e('・'.join(dn))}）" if dn else "") + "</li>")
         if summary.get("manshuu_total"):
-            out.append(f"<li>万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした</li>")
+            out.append(f"<li>万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした"
+                       + (f"（{e('・'.join(mn))}）" if mn else "") + "</li>")
         out.append("</ul>")
     danger = (data.get("all_danger") or [])[:3]
     if danger:
@@ -213,9 +242,13 @@ def free_section_text(data: dict | None, summary: dict | None = None) -> str:
     L = ["おはようございます、記者のミナモです☀️", "今朝の水面、読んできました🌊", ""]
     if summary:
         L.append(f"【昨日（{summary['date_disp']}）の答え合わせ】")
-        L.append(f"・危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました")
+        dn = summary.get("danger_hit_races") or []
+        mn = summary.get("manshuu_hit_races") or []
+        L.append(f"・危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました"
+                 + (f"（{'・'.join(dn)}）" if dn else ""))
         if summary.get("manshuu_total"):
-            L.append(f"・万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
+            L.append(f"・万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした"
+                     + (f"（{'・'.join(mn)}）" if mn else ""))
         L.append("")
     danger = (data.get("all_danger") or [])[:3]
     if danger:

@@ -794,7 +794,15 @@ def get_yesterday_summary() -> dict:
         "danger_marks":    res.get("danger_marks"),
         "manshuu_key":     res.get("manshuu_key"),
         "missed_summary":  [],
+        # 当たったレースの名前（例「戸田9R」）。答え合わせに場の名前を入れる（2026-12-29 本人「検索に引っかかるから」）
+        "danger_hit_races":  _race_names(dt.get("hit_keys")),
+        "manshuu_hit_races": _race_names(mt.get("hit_keys")),
     }
+
+
+def _race_names(keys) -> list:
+    from x_paper_record import VENUE_NAMES
+    return [f"{VENUE_NAMES.get(int(v), str(v))}{int(r)}R" for v, r in (keys or [])]
 
 
 def format_yesterday_oneliner(summary: dict) -> str:
