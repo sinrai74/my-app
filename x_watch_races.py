@@ -280,3 +280,52 @@ def build_two_block(date_str: str, opener=None) -> str:
             f"・買うのは締切前のオッズがモデルより高いときだけ：（確率×オッズ）の2点の平均が{TWO_EV}以上。"
             "2点のオッズが違うときは、各点の 確率×オッズ を足して2で割る。\n"
             "・このオッズの条件はまだ確かめていない（レース前のオッズは12/4からしかない）。買ったレースとオッズを記録して、数か月後に確かめる。\n\n")
+
+
+ONE_MIN = 0.15
+ONE_EV = 1.1
+
+
+def pick_one(preds_lines: list[str], date_str: str, th: float = ONE_MIN) -> list[dict]:
+    """R33 の朝の側：3連単の1位の目の確率（補正前の朝の予測、合計1）が th 以上のレース。買うかは締切前のオッズで決める。"""
+    out = []
+    for line in preds_lines:
+        try:
+            x = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        rid = str(x.get("race_id", ""))
+        if rid[:8] != date_str:
+            continue
+        cl = x.get("race_closed_at")
+        if cl and str(x.get("prediction_cutoff_at", ""))[:19].replace("T", " ") >= cl:
+            continue
+        t = [float(v) for v in (x.get("tri") or [])]
+        tot = sum(t)
+        if len(t) != 120 or tot <= 0:
+            continue
+        t = [v / tot for v in t]
+        i = max(range(120), key=lambda j: t[j])
+        if t[i] >= th:
+            out.append({"rid": rid, "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]), "rno": int(rid[10:12]),
+                        "deadline": x.get("deadline_time") or "", "combo": PS[i], "p": t[i]})
+    out.sort(key=lambda r: (r["deadline"], r["rid"]))
+    return out
+
+
+def build_one_block(date_str: str, opener=None) -> str:
+    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    sep = "━━━━━━━━━━━━━━"
+    head = f"{sep}\n📅{_day(date_str)}　🎯 1点で狙うレース（R33・オッズが下限以上のときだけ・いとうさん用）\n{sep}\n"
+    if not raw:
+        return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
+    rows = pick_one(raw.decode("utf-8").splitlines(), date_str)
+    if not rows:
+        body = "今日は該当レースなし。\n"
+    else:
+        body = "\n".join(f"{r['deadline']} {r['venue']}{r['rno']}R　{r['combo']}（確率{r['p'] * 100:.0f}%）　"
+                         f"{ONE_EV / r['p']:.1f}倍以上なら買い" for r in rows) + "\n"
+    return (head + body + "\n"
+            f"・買うのは締切前の3連単のオッズが下限（{ONE_EV}÷確率）以上のときだけ。下限より低ければ見送り。\n"
+            "・登録のときの数字（11/23〜12/30）：条件に合ったのは1日3〜4本、的中率約23%、回収率133%（上位3本除く113%）。"
+            "まだ確かめ中（R33、1/1〜3/31、4/2に判定）。偶然の可能性も大きいので少額で。\n\n")

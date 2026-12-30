@@ -52,3 +52,11 @@ def test_two_point():
     rows = W.pick_two(lines, "20261229")
     assert [(r["rid"], r["a"], r["b"], r["c"]) for r in rows] == [("202612290401", 1, 2, 3)]
     assert abs(rows[0]["p"] - 0.50) < 0.01
+
+
+def test_one_point():
+    base = {"race_closed_at": "2026-12-29 23:00:00", "prediction_cutoff_at": "2026-12-29T07:00:00+09:00"}
+    lines = [json.dumps({**base, "race_id": "202612290401", "deadline_time": "10:00", "tri": json.loads(_line("x", W.PS.index("1-2-3"), 0.2))["tri"]}),
+             json.dumps({**base, "race_id": "202612290402", "deadline_time": "10:30", "tri": json.loads(_line("x", W.PS.index("1-2-3"), 0.1))["tri"]})]
+    rows = W.pick_one(lines, "20261229")
+    assert [(r["rid"], r["combo"]) for r in rows] == [("202612290401", "1-2-3")]
