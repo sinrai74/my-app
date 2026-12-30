@@ -211,3 +211,65 @@ def build_upset_block(date_str: str, opener=None, names: dict | None = None) -> 
             "・1着予想の艇の展示タイムが1位なら良く、4位以下なら悪い。\n"
             "・荒れた水面（直前情報の風速5m以上か波高5cm以上。全レースの約2割）では外の艇がモデルの見込みより6〜9%多く勝つ。1号艇の頭は割に合わない。\n"
             "・締切直前に中穴が売れてオッズが下がりやすい（荒れやすいレースは100〜300倍でも約5%下がる）。3分前より少し下がる前提で。\n\n")
+
+
+TWO_MIN = 0.40
+TWO_EV = 1.1
+
+
+def pick_two(preds_lines: list[str], date_str: str, th: float = TWO_MIN) -> list[dict]:
+    """1-2=3 型の2点（頭X、2・3着がYとZの順不同）で、2点の確率の合計が th 以上のレース。
+    確率は補正前の朝の予測の3連単を合計1にしたもの（98・Project 102 の計算と同じ）。"""
+    idx = {p: i for i, p in enumerate(PS)}
+    out = []
+    for line in preds_lines:
+        try:
+            x = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        rid = str(x.get("race_id", ""))
+        if rid[:8] != date_str:
+            continue
+        cl = x.get("race_closed_at")
+        if cl and str(x.get("prediction_cutoff_at", ""))[:19].replace("T", " ") >= cl:
+            continue
+        t = [float(v) for v in (x.get("tri") or [])]
+        tot = sum(t)
+        if len(t) != 120 or tot <= 0:
+            continue
+        t = [v / tot for v in t]
+        best = None
+        for a in range(1, 7):
+            for b, c in itertools.combinations([v for v in range(1, 7) if v != a], 2):
+                k1, k2 = f"{a}-{b}-{c}", f"{a}-{c}-{b}"
+                sp = t[idx[k1]] + t[idx[k2]]
+                if best is None or sp > best[0]:
+                    best = (sp, a, b, c, t[idx[k1]], t[idx[k2]])
+        if best and best[0] >= th:
+            sp, a, b, c, p1, p2 = best
+            out.append({"rid": rid, "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]), "rno": int(rid[10:12]),
+                        "deadline": x.get("deadline_time") or "", "p": sp, "a": a, "b": b, "c": c, "p1": p1, "p2": p2})
+    out.sort(key=lambda r: (r["deadline"], r["rid"]))
+    return out
+
+
+def build_two_block(date_str: str, opener=None) -> str:
+    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    sep = "━━━━━━━━━━━━━━"
+    head = f"{sep}\n🎯 2点で当てにいくレース（確率の合計{TWO_MIN * 100:.0f}%以上・いとうさん用）\n{sep}\n"
+    if not raw:
+        return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
+    rows = pick_two(raw.decode("utf-8").splitlines(), date_str)
+    if not rows:
+        body = "今日は該当レースなし（ふだんは1日0〜2本）。\n"
+    else:
+        body = "\n".join(
+            f"{r['deadline']} {r['venue']}{r['rno']}R　{r['a']}-{r['b']}={r['c']}（{r['a']}-{r['b']}-{r['c']} {r['p1'] * 100:.0f}%・"
+            f"{r['a']}-{r['c']}-{r['b']} {r['p2'] * 100:.0f}%、合計{r['p'] * 100:.0f}%）　"
+            f"2点とも{2 * TWO_EV / r['p']:.1f}倍以上なら買い"
+            for r in rows) + "\n"
+    return (head + body + "\n"
+            "・過去2年：合計40%以上は1日0.8本・的中率48%・回収率97%（2025 101.6／2026 92.0）。展示や水面で絞っても100%は安定して超えない。\n"
+            f"・買うのは締切前のオッズがモデルより高いときだけ：（確率×オッズ）の2点の平均が{TWO_EV}以上。"
+            "2点のオッズが違うときは、各点の 確率×オッズ を足して2で割る。\n"
+            "・このオッズの条件はまだ確かめていない（レース前のオッズは12/4からしかない）。買ったレースとオッズを記録して、数か月後に確かめる。\n\n")

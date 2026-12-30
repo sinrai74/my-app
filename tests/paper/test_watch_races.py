@@ -39,3 +39,16 @@ def test_upset_top_and_names():
     rows = W.pick_upset(lines, "20261230", n=5)
     assert len(rows) == 5 and all(r["rno"] >= 4 for r in rows)
     assert [r["deadline"] for r in rows] == sorted(r["deadline"] for r in rows)
+
+
+def test_two_point():
+    t = [0.5 / 118] * 120
+    t[W.PS.index("1-2-3")] = 0.26; t[W.PS.index("1-3-2")] = 0.24
+    t[W.PS.index("1-2-3")] -= 0  # 合計 0.50
+    weak = [1 / 120] * 120
+    base = {"race_closed_at": "2026-12-29 23:00:00", "prediction_cutoff_at": "2026-12-29T07:00:00+09:00"}
+    lines = [json.dumps({**base, "race_id": "202612290401", "deadline_time": "10:00", "tri": t}),
+             json.dumps({**base, "race_id": "202612290402", "deadline_time": "10:30", "tri": weak})]
+    rows = W.pick_two(lines, "20261229")
+    assert [(r["rid"], r["a"], r["b"], r["c"]) for r in rows] == [("202612290401", 1, 2, 3)]
+    assert abs(rows[0]["p"] - 0.50) < 0.01
