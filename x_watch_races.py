@@ -23,6 +23,13 @@ VENUE_NAMES = {1: "桐生", 2: "戸田", 3: "江戸川", 4: "平和島", 5: "多
 P_MIN = 0.15
 
 
+def _day(date_str: str) -> str:
+    """見出し用の日付（例：12/31（木））。過去の日の一覧を今日の分と取り違えないように。"""
+    import datetime as _dt
+    d = _dt.date(int(date_str[:4]), int(date_str[4:6]), int(date_str[6:8]))
+    return f"{d.month}/{d.day}（{'月火水木金土日'[d.weekday()]}）"
+
+
 def _get(path: str, opener=None) -> bytes | None:
     token = os.getenv("ASAHI_DATA_TOKEN", "")
     if not token:
@@ -96,7 +103,7 @@ def pick(preds_lines: list[str], women: dict, date_str: str) -> list[dict]:
 def build_watch_block(date_str: str, opener=None) -> str:
     raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
     sep = "━━━━━━━━━━━━━━"
-    head = f"{sep}\n🎯 検証中の買い方：今日の対象レース（いとうさん用・紙面には載せない）\n{sep}\n"
+    head = f"{sep}\n📅{_day(date_str)}　🎯 検証中の買い方：対象レース（いとうさん用・紙面には載せない）\n{sep}\n"
     if not raw:
         return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
     rows = pick(raw.decode("utf-8").splitlines(), _women(date_str, opener), date_str)
@@ -183,7 +190,7 @@ def _maetsuke(date_str: str, opener=None) -> set:
 def build_upset_block(date_str: str, opener=None, names: dict | None = None) -> str:
     raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
     sep = "━━━━━━━━━━━━━━"
-    head = f"{sep}\n🌊 荒れやすいレース {UPSET_N}（1着になりそうな選手つき・いとうさん用）\n{sep}\n"
+    head = f"{sep}\n📅{_day(date_str)}　🌊 荒れやすいレース {UPSET_N}（1着になりそうな選手つき・いとうさん用）\n{sep}\n"
     if not raw:
         return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
     rows = pick_upset(raw.decode("utf-8").splitlines(), date_str)
@@ -256,7 +263,7 @@ def pick_two(preds_lines: list[str], date_str: str, th: float = TWO_MIN) -> list
 def build_two_block(date_str: str, opener=None) -> str:
     raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
     sep = "━━━━━━━━━━━━━━"
-    head = f"{sep}\n🎯 2点で当てにいくレース（確率の合計{TWO_MIN * 100:.0f}%以上・いとうさん用）\n{sep}\n"
+    head = f"{sep}\n📅{_day(date_str)}　🎯 2点で当てにいくレース（確率の合計{TWO_MIN * 100:.0f}%以上・いとうさん用）\n{sep}\n"
     if not raw:
         return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
     rows = pick_two(raw.decode("utf-8").splitlines(), date_str)
