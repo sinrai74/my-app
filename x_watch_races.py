@@ -331,11 +331,12 @@ def pick_one(preds_lines: list[str], date_str: str, th: float = ONE_MIN) -> list
         if len(t) != 120 or tot <= 0:
             continue
         t = [v / tot for v in t]
-        i = max(range(120), key=lambda j: t[j])
-        if t[i] >= th:
-            out.append({"rid": rid, "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]), "rno": int(rid[10:12]),
-                        "deadline": x.get("deadline_time") or "", "combo": PS[i], "p": t[i]})
-    out.sort(key=lambda r: (r["deadline"], r["rid"]))
+        top = sorted(range(120), key=lambda j: -t[j])[:3]
+        for k, i in enumerate(top):
+            if t[i] >= th:
+                out.append({"rid": rid, "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]), "rno": int(rid[10:12]),
+                            "deadline": x.get("deadline_time") or "", "combo": PS[i], "p": t[i], "rank": k + 1})
+    out.sort(key=lambda r: (r["deadline"], r["rid"], r["rank"]))
     return out
 
 
@@ -350,8 +351,9 @@ def build_one_block(date_str: str, opener=None) -> str:
         body = "今日は該当レースなし。\n"
     else:
         body = "\n".join(f"{r['deadline']} {r['venue']}{r['rno']}R　{r['combo']}（確率{r['p'] * 100:.0f}%）　"
-                         f"{ONE_EV / r['p']:.1f}倍以上なら買い" for r in rows) + "\n"
+                         f"{ONE_EV / r['p']:.1f}倍以上なら買い" + ("" if r["rank"] == 1 else f"　［{r['rank']}番手・参考］")
+                         for r in rows) + "\n"
     return (head + body + "\n"
             f"・買うのは締切前の3連単のオッズが下限（{ONE_EV}÷確率）以上のときだけ。下限より低ければ見送り。\n"
-            "・登録のときの数字（11/23〜12/30）：条件に合ったのは1日3〜4本、的中率約23%、回収率133%（上位3本除く113%）。"
+            "・［2番手・参考］［3番手・参考］は、2〜3番手の目でも確率15%以上のもの（R33の判定には入れない。11/23〜12/29 で同じ条件は1日約1点増え、上位3番手まで合わせて 136%）。\n・登録のときの数字（11/23〜12/30）：条件に合ったのは1日3〜4本、的中率約23%、回収率133%（上位3本除く113%）。"
             "まだ確かめ中（R33、1/1〜3/31、4/2に判定）。偶然の可能性も大きいので少額で。\n\n")
