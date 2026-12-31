@@ -2373,7 +2373,9 @@ def send_note_report(
     # 検証中の買い方（R31・R32）の今日の対象レース（2026-12-29 本人「Aで行く」）。いとうさん用で紙面には載せない
     try:
         from x_watch_races import build_watch_block, build_upset_block, build_two_block, build_one_block
-        watch_block = build_watch_block(date_str) + build_one_block(date_str) + build_two_block(date_str) + build_upset_block(date_str)
+        # 回収率が100%を超えている買い方だけ載せる（2026-12-31 本人「100%を超えてるものだけメールに出るように」）。
+        # 2点で当てにいくレース（過去2年 97%）と荒れやすいレース20（77〜80%）は外した。関数は x_watch_races に残してある。
+        watch_block = build_watch_block(date_str) + build_one_block(date_str)
     except Exception as e:  # noqa: BLE001
         log.warning("[対象レース] 作れない: %s", e)
         watch_block = ""
