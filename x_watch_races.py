@@ -44,6 +44,30 @@ def _get(path: str, opener=None) -> bytes | None:
         return None
 
 
+_PRED_CACHE: dict = {}
+
+
+def _preds(date_str: str, opener=None) -> bytes | None:
+    """その日の朝の予測（asahi-ai-data の predictions）。まだ無ければ、できるまで待つ（2026-12-31：GitHub の遅れで
+    朝の予測とメールが同時に動き、メールが2分早かったため一覧が全部空になった）。
+    待つのは鍵があるときだけ、60秒ごと、最大 WATCH_WAIT_MIN 分（既定 20 分。ジョブの上限 40 分の内側）。一度読めたら4つの一覧で使い回す。"""
+    if date_str in _PRED_CACHE:
+        return _PRED_CACHE[date_str]
+    path = f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl"
+    raw = _get(path, opener)
+    if raw is None and os.getenv("ASAHI_DATA_TOKEN") and opener is None:
+        import time
+        wait_min = float(os.getenv("WATCH_WAIT_MIN", "20"))
+        end = time.time() + wait_min * 60
+        while raw is None and time.time() < end:
+            time.sleep(60)
+            raw = _get(path, opener)
+        print(f"（朝の予測を待った：{'読めた' if raw else '読めなかった'}）")
+    if raw is not None:
+        _PRED_CACHE[date_str] = raw
+    return raw
+
+
 def _women(date_str: str, opener=None) -> dict:
     """{race_id: 女子の人数}。features が無い・列が無いときは空。"""
     iso = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
@@ -101,7 +125,7 @@ def pick(preds_lines: list[str], women: dict, date_str: str) -> list[dict]:
 
 
 def build_watch_block(date_str: str, opener=None) -> str:
-    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    raw = _preds(date_str, opener)
     sep = "━━━━━━━━━━━━━━"
     head = f"{sep}\n📅{_day(date_str)}　🎯 検証中の買い方：対象レース（いとうさん用・紙面には載せない）\n{sep}\n"
     if not raw:
@@ -188,7 +212,7 @@ def _maetsuke(date_str: str, opener=None) -> set:
 
 
 def build_upset_block(date_str: str, opener=None, names: dict | None = None) -> str:
-    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    raw = _preds(date_str, opener)
     sep = "━━━━━━━━━━━━━━"
     head = f"{sep}\n📅{_day(date_str)}　🌊 荒れやすいレース {UPSET_N}（1着になりそうな選手つき・いとうさん用）\n{sep}\n"
     if not raw:
@@ -261,7 +285,7 @@ def pick_two(preds_lines: list[str], date_str: str, th: float = TWO_MIN) -> list
 
 
 def build_two_block(date_str: str, opener=None) -> str:
-    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    raw = _preds(date_str, opener)
     sep = "━━━━━━━━━━━━━━"
     head = f"{sep}\n📅{_day(date_str)}　🎯 2点で当てにいくレース（確率の合計{TWO_MIN * 100:.0f}%以上・いとうさん用）\n{sep}\n"
     if not raw:
@@ -314,7 +338,7 @@ def pick_one(preds_lines: list[str], date_str: str, th: float = ONE_MIN) -> list
 
 
 def build_one_block(date_str: str, opener=None) -> str:
-    raw = _get(f"predictions/{date_str[:4]}/{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}.jsonl", opener)
+    raw = _preds(date_str, opener)
     sep = "━━━━━━━━━━━━━━"
     head = f"{sep}\n📅{_day(date_str)}　🎯 1点で狙うレース（R33・オッズが下限以上のときだけ・いとうさん用）\n{sep}\n"
     if not raw:
