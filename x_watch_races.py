@@ -184,9 +184,10 @@ def pick_upset(preds_lines: list[str], date_str: str, n: int = UPSET_N) -> list[
             continue
         t = [v / tot for v in t]
         pw = [sum(t[i] for i in range(120) if PS[i][0] == str(L)) for L in range(1, 7)]
+        p3 = [sum(t[i] for i in range(120) if str(L) in PS[i].split("-")) for L in range(1, 7)]
         out.append({"rid": rid, "vn": int(rid[8:10]), "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]),
                     "rno": int(rid[10:12]), "deadline": x.get("deadline_time") or "",
-                    "upset": 1.0 - sum(sorted(t)[-20:]), "pw": pw})
+                    "upset": 1.0 - sum(sorted(t)[-20:]), "pw": pw, "p3": p3})
     out.sort(key=lambda r: -r["upset"])
     top = out[:n]
     top.sort(key=lambda r: (r["deadline"], r["rid"]))
@@ -223,18 +224,19 @@ def build_upset_block(date_str: str, opener=None, names: dict | None = None) -> 
     lines = []
     for r in rows:
         order = sorted(range(6), key=lambda i: -r["pw"][i])[:3]
-        who = "　".join(f"{i + 1}号艇{nm.get((r['vn'], r['rno']), {}).get(i + 1, '')} {r['pw'][i] * 100:.0f}%" for i in order)
+        who = "\n　".join(f"{i + 1}号艇{nm.get((r['vn'], r['rno']), {}).get(i + 1, '')}　1着{r['pw'][i] * 100:.0f}%・3着以内{r['p3'][i] * 100:.0f}%"
+                          for i in order)
         warn = "　⚠前付けの選手あり" if r["rid"] in mae else ""
         x = order[0] + 1
         if x == 3:
             warn += "　★1着予想が3号艇（配当が付きやすい）"
         elif x >= 4:
             warn += "　△1着予想が外（モデルは強めに見がち）"
-        lines.append(f"{r['deadline']} {r['venue']}{r['rno']}R（荒れ{r['upset'] * 100:.0f}%）　{who}{warn}")
+        lines.append(f"{r['deadline']} {r['venue']}{r['rno']}R（荒れ{r['upset'] * 100:.0f}%）{warn}\n　{who}")
     return (head + "\n".join(lines) + "\n\n"
             "・荒れ＝3連単の上位20通り以外で決まる見込み。過去2年、この20レースは30倍以上が約7割・万舟が約4分の1。\n"
             "・⚠前付け＝3〜6号艇に前付けの多い選手がいる（進入が変わり、予想が外れやすい）。\n"
-            "・1着の見込みが高い順に3艇。モデルの上位の目を機械的に買うと回収率は77%前後なので、展示や気配を見て選ぶ前提。\n"
+            "・1着の見込みが高い順に3艇（1着の確率と、3着以内に入る確率）。モデルの上位の目を機械的に買うと回収率は77%前後なので、展示や気配を見て選ぶ前提。\n"
             "【判断のめやす（過去2年の作り直した予測から、Project 101）】\n"
             "・出やすいのは30〜200倍の中穴（30倍以上が約7割）。300倍以上の大穴は増えない。\n"
             "・★1着予想が3号艇のレースは、どの買い方でも配当が付きやすかった（回収率85〜90%。ほかのレースは77〜80%。100%は超えない）。\n"
