@@ -47,9 +47,11 @@ def _valid_races(df: pd.DataFrame) -> pd.DataFrame:
 
 class StrengthModel:
     def __init__(self, params: dict | None = None, num_rounds: int = 2000):
-        self.params = {"learning_rate": 0.03, "num_leaves": 31, "min_data_in_leaf": 200,
-                       "feature_fraction": 0.8, "bagging_fraction": 0.8, "bagging_freq": 1,
-                       "lambda_l2": 1.0, "verbose": -1, "seed": 7, **(params or {})}
+        # 2027-01-01（Project 121）：材料が約210個に増えたので、木ごとに見せる材料を 80%→25% に絞り、葉を 31→20、
+        # 1枚の最小を 200→400、L2 を 1→10 にした。3連単の対数損失 2025年 −0.0023・2026年 −0.0043。
+        self.params = {"learning_rate": 0.03, "num_leaves": 20, "min_data_in_leaf": 400,
+                       "feature_fraction": 0.25, "bagging_fraction": 0.8, "bagging_freq": 1,
+                       "lambda_l2": 10.0, "verbose": -1, "seed": 7, **(params or {})}
         self.num_rounds = num_rounds
         self.booster = None
         self.features: list[str] = []
