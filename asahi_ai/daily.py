@@ -65,52 +65,73 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
     pre=True なら、lag 1 の朝のモデルを保存したあと、同じ特徴量に展示タイム（beforeinfo.EX）を足した
     直前のモデルを models/pre/ に作る（Project 23。メモリのため、朝のモデルを空けてから順に学習する）。"""
     import gc
+    import shutil
+    import tempfile
     raw = data_dir / "raw"
     ys = list(range(end.year - years, end.year + 1))
     data = dataset.load(raw, ys, cache, slim=True)
+    data.pop("payouts", None)          # 学習では使わない
     races = data["races"]
     usable = set(races[(races["race_status"] == "completed") & (~races["quarantined"].astype(bool))]["race_id"])
     stop_days = set(data["days"].loc[data["days"]["day_verdict"] == "stop", "date"].astype(str).str[:10])
     h = features.history(data)
+    v0 = pd.Timestamp(end) - pd.Timedelta(days=89)
+    t0 = pd.Timestamp(end.replace(year=end.year - years + 1, month=1, day=1))  # 最初の年は集計の助走
     metas = []
-    for lag in lags:
-        parts = []
-        for _, fy in features.build_years(data, lag, h):
-            fy = fy[fy["race_id"].isin(usable) & ~fy["date"].dt.strftime("%Y-%m-%d").isin(stop_days)
-                    & (fy["date"] <= pd.Timestamp(end))]
-            parts.append(fy)
-        f = pd.concat(parts, ignore_index=True)
-        del parts
+    # メモリのため（材料が増え、学習用の機械の 7GB を超えるので。2027-01-02）：先に全部の lag の特徴量を作って
+    # ファイルに置き、元の表を捨ててから、lag ごとに読み込んで学習する。計算の中身・行の順は変わらない。
+    tmp = Path(tempfile.mkdtemp(prefix="asahi_train_"))
+    try:
+        cols_of = {}
+        for lag in lags:
+            for y, fy in features.build_years(data, lag, h):
+                fy = fy[fy["race_id"].isin(usable) & ~fy["date"].dt.strftime("%Y-%m-%d").isin(stop_days)
+                        & (fy["date"] <= pd.Timestamp(end)) & (fy["date"] >= t0)]
+                cols_of[lag] = cols = features.feature_columns(fy)
+                keep = ["race_id", "date", "result_class", "finish_position", "won"]
+                fy = fy[keep + [c for c in cols if c not in keep]].copy()
+                fy[cols] = fy[cols].astype("float32")
+                fy.to_pickle(tmp / f"lag{lag}_{y}.pkl")
+                del fy
+                gc.collect()
+        results, conds = data["results"], data.get("race_conditions")
+        del data, h, races
         gc.collect()
-        cols = features.feature_columns(f)
-        f[cols] = f[cols].astype("float32")
-        v0 = pd.Timestamp(end) - pd.Timedelta(days=89)
-        t0 = pd.Timestamp(end.replace(year=end.year - years + 1, month=1, day=1))  # 最初の年は集計の助走
-        tr, va = f[(f["date"] >= t0) & (f["date"] < v0)], f[f["date"] >= v0]
-        m = model.StrengthModel().fit(tr, va, cols)
-        out = data_dir / "models" / f"lag{lag}"
-        out.mkdir(parents=True, exist_ok=True)
-        m.booster.save_model(str(out / "model.txt"), num_iteration=m.booster.best_iteration)
-        txt = (out / "model.txt").read_bytes()
-        meta = {"lag": lag, "features": cols, "temp": m.temp, "lam": list(m.lam),
-                "train": [str(t0.date()), str((v0 - pd.Timedelta(days=1)).date())],
-                "valid": [str(v0.date()), str(end)], "best_iter": int(m.booster.best_iteration),
-                "model_sha256": _sha(txt), "code_commit": _code_commit(), "parser_version": PARSER_VERSION,
-                "layout_version": LAYOUT_VERSION, "created_at": now_jst().isoformat(timespec="seconds"),
-                "n_train_races": int(tr["race_id"].nunique()), "data_start_year": ys[0]}
-        if stages:
-            _fit_stages_and_calib(out, m, tr, va, cols, meta)
-        del m
-        gc.collect()
-        (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-        metas.append(meta)
-        print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
-        del tr, va
-        gc.collect()
-        if pre and lag == 1:
-            metas.append(_train_pre(data_dir, data["results"], f, cols, meta, t0, v0, end, data.get("race_conditions")))
-        del f
-        gc.collect()
+
+        def load(lag: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+            parts = [pd.read_pickle(q) for q in sorted(tmp.glob(f"lag{lag}_*.pkl"))]
+            tr = pd.concat([q[q["date"] < v0] for q in parts], ignore_index=True)
+            va = pd.concat([q[q["date"] >= v0] for q in parts], ignore_index=True)
+            return tr, va
+
+        for lag in lags:
+            cols = cols_of[lag]
+            tr, va = load(lag)
+            gc.collect()
+            m = model.StrengthModel().fit(tr, va, cols)
+            out = data_dir / "models" / f"lag{lag}"
+            out.mkdir(parents=True, exist_ok=True)
+            m.booster.save_model(str(out / "model.txt"), num_iteration=m.booster.best_iteration)
+            txt = (out / "model.txt").read_bytes()
+            meta = {"lag": lag, "features": cols, "temp": m.temp, "lam": list(m.lam),
+                    "train": [str(t0.date()), str((v0 - pd.Timedelta(days=1)).date())],
+                    "valid": [str(v0.date()), str(end)], "best_iter": int(m.booster.best_iteration),
+                    "model_sha256": _sha(txt), "code_commit": _code_commit(), "parser_version": PARSER_VERSION,
+                    "layout_version": LAYOUT_VERSION, "created_at": now_jst().isoformat(timespec="seconds"),
+                    "n_train_races": int(tr["race_id"].nunique()), "data_start_year": ys[0]}
+            if stages:
+                _fit_stages_and_calib(out, m, tr, va, cols, meta)
+            del m
+            gc.collect()
+            (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            metas.append(meta)
+            print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
+            if pre and lag == 1:
+                metas.append(_train_pre(data_dir, results, tr, va, cols, meta, conds))
+            del tr, va
+            gc.collect()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     return metas
 
 
@@ -143,26 +164,28 @@ def _fit_stages_and_calib(out: Path, m1, tr: pd.DataFrame, va: pd.DataFrame, col
     gc.collect()
 
 
-def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: list[str], base_meta: dict,
-               t0, v0, end, conds: pd.DataFrame | None = None) -> dict:
+def _train_pre(data_dir: Path, results: pd.DataFrame, tr: pd.DataFrame, va: pd.DataFrame, cols: list[str],
+               base_meta: dict, conds: pd.DataFrame | None = None) -> dict:
+    """朝のモデルの学習・検証の表（tr・va）に直前の列を足して（その場で書き足す）、直前のモデルを作る。"""
     import gc
     from . import beforeinfo
     ex = beforeinfo.ex_from_results(results).set_index(["race_id", "lane"])
-    key = pd.MultiIndex.from_arrays([f["race_id"], f["lane"].astype(int)])
-    for k in beforeinfo.EX:
-        f[k] = ex[k].reindex(key).to_numpy()
-    pcols = cols + beforeinfo.EX
-    if conds is not None:
-        wv = beforeinfo.wave_from_conditions(conds).drop_duplicates("race_id").set_index("race_id")
-        for k in beforeinfo.WAVE:
-            f[k] = wv[k].reindex(f["race_id"]).to_numpy()
-        pcols = pcols + beforeinfo.WAVE
-    # 進入コース（Project 29）：学習は K の実際の進入、本番は締切3分前のページの展示の進入（実際と約 94% 一致）
     co = beforeinfo.course_from_results(results).set_index(["race_id", "lane"])
-    for k in beforeinfo.COURSE:
-        f[k] = co[k].reindex(key).to_numpy()
-    pcols = pcols + beforeinfo.COURSE
-    tr, va = f[(f["date"] >= t0) & (f["date"] < v0)], f[f["date"] >= v0]
+    wv = None if conds is None else beforeinfo.wave_from_conditions(conds).drop_duplicates("race_id").set_index("race_id")
+    for f in (tr, va):
+        key = pd.MultiIndex.from_arrays([f["race_id"], f["lane"].astype(int)])
+        for k in beforeinfo.EX:
+            f[k] = ex[k].reindex(key).to_numpy()
+        if wv is not None:
+            for k in beforeinfo.WAVE:
+                f[k] = wv[k].reindex(f["race_id"]).to_numpy()
+        # 進入コース（Project 29）：学習は K の実際の進入、本番は締切3分前のページの展示の進入（実際と約 94% 一致）
+        for k in beforeinfo.COURSE:
+            f[k] = co[k].reindex(key).to_numpy()
+    pcols = cols + beforeinfo.EX + (beforeinfo.WAVE if wv is not None else []) + beforeinfo.COURSE
+    cover = {k: float(pd.concat([tr[k], va[k]]).notna().mean()) for k in ("ex", "course")}
+    del ex, co, wv
+    gc.collect()
     m = model.StrengthModel().fit(tr, va, pcols)
     out = data_dir / "models" / "pre"
     # 前の直前のモデルを models/pre_prev に残す（2026-12-22）。月曜は学習が朝の予測（6:53）より後に終わることがあり、
@@ -181,11 +204,11 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, f: pd.DataFrame, cols: lis
             "parser_version": PARSER_VERSION, "layout_version": LAYOUT_VERSION,
             "created_at": now_jst().isoformat(timespec="seconds"), "n_train_races": int(tr["race_id"].nunique()),
             "data_start_year": base_meta.get("data_start_year"),
-            "ex_coverage": float(f["ex"].notna().mean()), "course_coverage": float(f["course"].notna().mean())}
+            "ex_coverage": cover["ex"], "course_coverage": cover["course"]}
     _fit_stages_and_calib(out, m, tr, va, pcols, meta)   # 直前のモデルも着順ごと（Project 29）
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
-    del tr, va, m
+    del m
     gc.collect()
     return meta
 

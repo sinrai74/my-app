@@ -64,8 +64,12 @@ class StrengthModel:
         self.features = features
         gtr = pd.factorize(tr["race_id"])[0]
         gva = pd.factorize(va["race_id"])[0]
-        dtr = lgb.Dataset(tr[features], label=tr["won"], free_raw_data=True)
-        dva = lgb.Dataset(va[features], label=va["won"], reference=dtr, free_raw_data=True)
+        dtr = lgb.Dataset(tr[features], label=tr["won"], free_raw_data=True, params=dict(self.params))
+        dva = lgb.Dataset(va[features], label=va["won"], reference=dtr, free_raw_data=True, params=dict(self.params))
+        # 学習用の形に変えたら元の表は要らない（メモリのため）。区切りを決める乱数の種は params の seed なので、上で渡しておく
+        dtr.construct()
+        dva.construct()
+        del tr
         params = {**self.params, "objective": make_objective(gtr), "metric": "None"}
         # 検証の評価は検証の集合のグループで行う
         evals = {}
@@ -208,20 +212,24 @@ def stage_data(df: pd.DataFrame, k: int, cond: bool = False) -> pd.DataFrame:
     """k 着（2 か 3）を学習するための行：k−1 着までに入った艇を除き、k 着になった艇を won=1 にする。
     1レースに k 着がちょうど1艇あるレースだけが学習に使われる（_valid_races）。
     cond=True なら、実際の上の着の艇番を COND[k] の列として足す（上の着が1艇に決まらないレースは除く）。"""
-    d = df[df["result_class"].notna() & (df["result_class"] != "absent")].copy()
-    fp = pd.to_numeric(d["finish_position"], errors="coerce")
+    run = (df["result_class"].notna() & (df["result_class"] != "absent")).to_numpy()
+    fp = pd.to_numeric(df["finish_position"], errors="coerce").to_numpy(float)
+    use = run & ~(fp < k)
+    w1 = w2 = None
     if cond:
         def lane_of(pos):
-            x = d.loc[fp == pos, ["race_id", "lane"]]
+            x = df.loc[run & (fp == pos), ["race_id", "lane"]]
             x = x[~x["race_id"].duplicated(keep=False)]
             return x.set_index("race_id")["lane"].astype(float)
-        w1 = lane_of(1).reindex(d["race_id"]).to_numpy()
-        w2 = lane_of(2).reindex(d["race_id"]).to_numpy() if k == 3 else None
-        d = _add_cond(d, k, w1, w2)
-        ok = ~np.isnan(w1) if k == 2 else ~(np.isnan(w1) | np.isnan(w2))
-        d, fp = d[ok], fp[ok]
-    d = d[~(fp < k)].copy()
-    d["won"] = (pd.to_numeric(d["finish_position"], errors="coerce") == k).astype(int)
+        w1 = lane_of(1).reindex(df["race_id"]).to_numpy()
+        use &= ~np.isnan(w1)
+        if k == 3:
+            w2 = lane_of(2).reindex(df["race_id"]).to_numpy()
+            use &= ~np.isnan(w2)
+    d = df[use].copy()          # 写しは1回だけ（メモリのため）
+    if cond:
+        d = _add_cond(d, k, w1[use], None if w2 is None else w2[use])
+    d["won"] = (fp[use] == k).astype(int)
     return d
 
 
