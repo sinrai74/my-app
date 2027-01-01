@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import PARSER_VERSION, archive, dataset, features, fetch, model, morning, parse_b, parse_k, technique
+from . import PARSER_VERSION, archive, dataset, features, fetch, machine, model, morning, parse_b, parse_k, technique
 from .layout import LAYOUT_VERSION
 
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -357,7 +357,8 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     f = features.program_features(today)
     f = pd.concat([f, features.window_features(f, h, lag), features.rating_features(f, h, lag),
                    features.women_features(f, features.women_set(data)),
-                   technique.technique_features(f, technique.technique_history(data), lag)], axis=1).reset_index(drop=True)
+                   technique.technique_features(f, technique.technique_history(data), lag),
+                   machine.machine_features(f, entries, machine.machine_history(data), lag)], axis=1).reset_index(drop=True)
     f = features._finish(f, pd.DataFrame(columns=["race_id", "lane", "finish_position", "result_class"]))
     missing = [c for c in m.features if c not in f.columns]
     if missing:
