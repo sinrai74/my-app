@@ -8,6 +8,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from . import technique
+
 CLASS_MAP = {"A1": 4, "A2": 3, "B1": 2, "B2": 1}
 SUM_COLS = ["n", "win", "top2", "top3", "fin_sum", "st_sum", "st_sq", "st_n", "f_cnt", "late_cnt", "mae_cnt",
             "ex_rank_sum", "ex_n", "cdiff_sum", "cdiff_n", "strank_sum"]
@@ -368,10 +370,12 @@ def build_years(data: dict, lag: int, h: pd.DataFrame | None = None):
     prog = program_features(data)
     rating = rating_features(prog, h, lag)
     wset = women_set(data)
+    tech = technique.technique_features(prog, technique.technique_history(data), lag)   # 決まり手と相性（Project 114）
     years = prog["date"].dt.year
     for y in sorted(years.unique()):
         f = prog.loc[years == y]
-        f = pd.concat([f, window_features(f, h, lag), rating.loc[f.index], women_features(f, wset)], axis=1)
+        f = pd.concat([f, window_features(f, h, lag), rating.loc[f.index], women_features(f, wset),
+                       tech.loc[f.index]], axis=1)
         race_ids = set(f["race_id"])
         res = data["results"][data["results"]["race_id"].isin(race_ids)]
         yield int(y), _finish(f.reset_index(drop=True), res)
