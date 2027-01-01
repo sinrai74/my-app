@@ -60,3 +60,22 @@ def test_one_point():
              json.dumps({**base, "race_id": "202612290402", "deadline_time": "10:30", "tri": json.loads(_line("x", W.PS.index("1-2-3"), 0.1))["tri"]})]
     rows = W.pick_one(lines, "20261229")
     assert [(r["rid"], r["combo"]) for r in rows] == [("202612290401", "1-2-3")]
+
+
+def test_r34_motor_top3():
+    import gzip as _gz
+    csvt = "race_id,lane,m120_win\n" + "".join(f"202612290401,{l},{v}\n" for l, v in ((1, .2), (2, .1), (3, .2), (4, .1), (5, ""), (6, .05)))
+    old = W._get
+    W._get = lambda path, opener=None: _gz.compress(csvt.encode())
+    try:
+        m = W._motor_top3("20261229")
+    finally:
+        W._get = old
+    assert m == {"202612290401": {1, 2, 3}}  # 同じ値は内側が上、値なしは入れない
+    base = {"race_closed_at": "2026-12-29 23:00:00", "prediction_cutoff_at": "2026-12-29T07:00:00+09:00", "race_id": "202612290401"}
+    t = [0.8 / 119] * 120
+    t[W.PS.index("1-3-2")] = 0.2
+    line = json.dumps({**base, "tri": t})
+    assert W.pick([line], {}, "20261229", m)[0]["rules"] == ["R34"]
+    assert W.pick([line], {}, "20261229", {"202612290401": {1, 2, 4}}) == []
+    assert W.pick([line], {}, "20261229") == []

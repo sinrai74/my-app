@@ -89,8 +89,27 @@ def _women(date_str: str, opener=None) -> dict:
         return {}
 
 
-def pick(preds_lines: list[str], women: dict, date_str: str) -> list[dict]:
-    """朝の予測の行から、R31・R32a の対象を返す（締切順）。"""
+def _motor_top3(date_str: str, opener=None) -> dict:
+    """{race_id: モーターの120日1着率（features の m120_win）が上位3の艇番の集合}。同じ値は内側の艇を上にする。
+    値の無い艇は上位に入れない。R34（prereg/r34、Project 111）の集計と同じ決め方。"""
+    iso = f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}"
+    raw = _get(f"features/{date_str[:4]}/{iso}.csv.gz", opener)
+    if not raw:
+        return {}
+    try:
+        import csv
+        v: dict = {}
+        for row in csv.DictReader(io.StringIO(gzip.decompress(raw).decode("utf-8"))):
+            x = row.get("m120_win")
+            if x not in (None, "") and x.lower() != "nan":
+                v.setdefault(str(row["race_id"]).split(".")[0], []).append((-float(x), int(float(row["lane"]))))
+        return {rid: {lane for _, lane in sorted(a)[:3]} for rid, a in v.items()}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def pick(preds_lines: list[str], women: dict, date_str: str, motor: dict | None = None) -> list[dict]:
+    """朝の予測の行から、R31・R32a・R34 の対象を返す（締切順）。"""
     out = []
     for line in preds_lines:
         try:
@@ -115,11 +134,12 @@ def pick(preds_lines: list[str], women: dict, date_str: str) -> list[dict]:
         rno = int(rid[10:12])
         r31 = int(combo[2]) >= 4
         r32a = women.get(rid) == 6 and rno <= 4
-        if not (r31 or r32a):
+        r34 = {int(c) for c in combo.split("-")} == (motor or {}).get(rid)
+        if not (r31 or r32a or r34):
             continue
         out.append({"rid": rid, "venue": VENUE_NAMES.get(int(rid[8:10]), rid[8:10]), "rno": rno,
                     "deadline": x.get("deadline_time") or "", "combo": combo, "p": p,
-                    "rules": [n for n, ok in (("R31", r31), ("R32a", r32a)) if ok], "head": int(combo[0])})
+                    "rules": [n for n, ok in (("R31", r31), ("R32a", r32a), ("R34", r34)) if ok], "head": int(combo[0])})
     out.sort(key=lambda r: (r["deadline"], r["rid"]))
     return out
 
@@ -130,7 +150,7 @@ def build_watch_block(date_str: str, opener=None) -> str:
     head = f"{sep}\n📅{_day(date_str)}　🎯 検証中の買い方：対象レース（いとうさん用・紙面には載せない）\n{sep}\n"
     if not raw:
         return head + "朝の予測が読めなかったので、今日は一覧を出せません。\n\n"
-    rows = pick(raw.decode("utf-8").splitlines(), _women(date_str, opener), date_str)
+    rows = pick(raw.decode("utf-8").splitlines(), _women(date_str, opener), date_str, _motor_top3(date_str, opener))
     if not rows:
         return head + "今日は対象のレースがありません。\n\n"
     lines = []
@@ -142,7 +162,8 @@ def build_watch_block(date_str: str, opener=None) -> str:
                      f"[{'・'.join(r['rules'])}]{note}")
     return (head + "\n".join(lines) + "\n\n"
             "・どれも3連単1点（1位の目）。まだ確かめ中の買い方で、過去2年の作り直した予測で回収率105%前後。偶然の可能性も残る。\n"
-            "・R31：1位の目15%以上で2着が4〜6号艇／R32a：女子戦の1〜4Rで1位の目15%以上／R32b：R31のうち1着艇の展示タイムが一番速い。\n\n")
+            "・R31：1位の目15%以上で2着が4〜6号艇／R32a：女子戦の1〜4Rで1位の目15%以上／R32b：R31のうち1着艇の展示タイムが一番速い／"
+            "R34：1位の目15%以上で、3艇ともモーターの直近120日の1着率がレース内で上位3。\n\n")
 
 
 # ── 荒れやすいレース 20（2026-12-30 本人「その20レースに1着になりそうな選手を載せて、そこからはこっちで確認する」）──
