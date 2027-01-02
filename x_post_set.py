@@ -153,7 +153,7 @@ def note_title(date_str: str) -> str:
 
 
 def build_post_set(data: dict | None, date_str: str, summary: dict | None = None, calm: dict | None = None,
-                   month: str = "") -> str:
+                   month: str = "", mid: str = "") -> str:
     data = data or {}
     if summary is None:
         try:
@@ -179,6 +179,8 @@ def build_post_set(data: dict | None, date_str: str, summary: dict | None = None
         parts += ["【X ⑤ 今日の「万舟が出にくい」4レース】画像なし", calm["today"], ""]
     if month:
         parts += ["【X ⑥ 先月の成績（月に1回）】画像なし", month, ""]
+    if mid:
+        parts += ["【X ⑦ 昨日の「中穴10点」の答え合わせ】画像なし", mid, ""]
     parts += ["【note タイトル】", note_title(date_str), ""]
     parts += ["【note ハッシュタグ】", "#競艇 #ボートレース #競艇予想 #1マーク朝刊", ""]
     parts += ["【note 本文（無料部分）ここから下をそのまま貼る】", free_section_text(data, summary), ""]

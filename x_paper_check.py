@@ -118,7 +118,7 @@ def parse_k_results(txt: bytes, ymd: str) -> dict:
             continue
         m2 = _RE_TRI.match(line.translate(_ZH))
         if m2 and (venue, int(m2.group(1))) not in races:
-            races[(venue, int(m2.group(1)))] = {"winner": None, "payout": int(m2.group(3))}
+            races[(venue, int(m2.group(1)))] = {"winner": None, "payout": int(m2.group(3)), "trifecta": m2.group(2)}
 
     motors: dict = {}
     with tempfile.NamedTemporaryFile(suffix=".TXT", delete=False) as tf:

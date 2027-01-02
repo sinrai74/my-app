@@ -1356,6 +1356,14 @@ def generate_html(data: dict, output_path: str) -> None:
     except Exception as e:  # noqa: BLE001
         log.warning("[無料部分] 作れない: %s", e)
         free_html = ""
+    # 中穴10点（2027-02-01 の新聞から。2027-01-02 本人「いいよ」、x_mid_picks）
+    try:
+        from x_mid_picks import build_section
+        mid_section = build_section(date_str)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[中穴10点] 作れない: %s", type(e).__name__)
+        mid_section = ""
+    mid_toc = '<li><a href="#mid">🎯 中穴10点</a></li>' if mid_section else ""
 
     # 新聞本文に「掲載」するレース数は見やすさのため上限を設ける。
     # INDEX/イチオシ/TOP5/CSVは all_danger / all_manshuu（全件）を使い続ける。
@@ -1794,6 +1802,7 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
 <nav class="toc">
   <h2>📑 目次</h2>
   <ul>
+    {mid_toc}
     <li><a href="#condition">📈 AIコンディション指数</a></li>
     <li><a href="#ai-ranking">📊 今日のAIランキング</a></li>
     <li><a href="#pickup">⭐ 今日のAI編集部PICK</a></li>
@@ -1809,6 +1818,9 @@ section h2{{font-size:1.2em;color:var(--accent);padding:10px 0;
     <li><a href="#yesterday">📊 昨日の検証</a></li>
   </ul>
 </nav>
+
+<!-- 中穴10点（2027-02-01 から） -->
+{mid_section}
 
 <!-- ① 今日のダッシュボード -->
 {dashboard_section}
@@ -2378,7 +2390,13 @@ def send_note_report(
         except Exception as e:  # noqa: BLE001
             log.warning("[先月の成績] 作れない: %s", type(e).__name__)
             month = ""
-        post_set = build_post_set(data, date_str, calm=calm, month=month)
+        try:
+            from x_mid_picks import build_answer
+            mid = build_answer(date_str)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[中穴10点の答え合わせ] 作れない: %s", type(e).__name__)
+            mid = ""
+        post_set = build_post_set(data, date_str, calm=calm, month=month, mid=mid)
     except Exception as e:  # noqa: BLE001
         log.warning("[投稿セット] 作れない: %s", e)
         post_set = ""
