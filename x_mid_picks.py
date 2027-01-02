@@ -13,6 +13,7 @@ import json
 from datetime import date, timedelta
 
 START = "20270201"
+PRIVATE_START = "20270103"   # 本人宛てのメールにだけ出す日（2027-01-02 23:30 本人「よろしく」。新聞に載る START の前日まで）
 N_RACES = 10
 N_PICKS = 10
 MIN_ODDS = 20
@@ -85,11 +86,37 @@ def answer_text(rows: list[dict], races: dict, date_str: str) -> str:
     return _fit(ls, [TAGS])
 
 
-def build_answer(date_str: str) -> str:
-    """昨日の分の答え合わせ（新聞に載せた日だけ）。"""
+def build_private_block(date_str: str) -> str:
+    """本人宛てのメールの先頭に入れる一覧（新聞・X には出さない。旋回展示の記録用）。"""
+    if not PRIVATE_START <= date_str < START:
+        return ""
+    from x_watch_races import _preds
+    raw = _preds(date_str)
+    rows = pick_mid(raw.decode("utf-8").splitlines(), date_str) if raw else []
+    sep = "━━━━━━━━━━━━━━"
+    day = f"{int(date_str[4:6])}月{int(date_str[6:])}日"
+    ls = [sep, f"🎯 {day}の中穴10点（いとうさん用・記録用）", sep,
+          "今のAIでは的中 約27%・回収率 68%なので、買わずに旋回展示の記録に使ってください。", ""]
+    if not rows:
+        ls += ["（朝の予測が読めなかったため、今日は出せません）", ""]
+        return "\n".join(ls) + "\n"
+    for r in rows:
+        ls += [f"■ {r['close_time']}締切　{r['venue']}{r['race']}R", "　" + "　".join(r["picks"][:5]), "　" + "　".join(r["picks"][5:]), ""]
+    ls += ["【記録の送り方】締切前に Claude へ。例：" + f"{rows[0]['venue']}{rows[0]['race']}R 良3 悪1（差が無ければ「全部普通」）", ""]
+    try:
+        a = build_answer(date_str, PRIVATE_START)
+    except Exception:  # noqa: BLE001
+        a = ""
+    if a:
+        ls += ["【昨日の中穴10点の結果】", "\n".join(x for x in a.split("\n") if not x.startswith("#")), ""]
+    return "\n".join(ls) + "\n"
+
+
+def build_answer(date_str: str, start: str | None = None) -> str:
+    """昨日の分の答え合わせ（start 以降に載せた日だけ。既定は新聞に載せた日）。"""
     d = date(int(date_str[:4]), int(date_str[4:6]), int(date_str[6:])) - timedelta(days=1)
     y = f"{d:%Y%m%d}"
-    if y < START:
+    if y < (start or START):
         return ""
     import x_paper_check
     from x_watch_races import _get

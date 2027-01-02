@@ -38,3 +38,15 @@ def test_answer():
     assert "2レース中1レース的中（外れ1）" in t and "2,450円" in t and ps.x_weight(t) <= 280
     assert m.answer_text(r, {}, "20270201") == ""
     assert t in ps.build_post_set({}, "20270202", summary={}, mid=t)
+
+
+def test_private_block_only_before_feb(monkeypatch):
+    import x_watch_races as w
+    jan = [x.replace("20270201", "20270103").replace("2027-02-01", "2027-01-03") for x in L]
+    monkeypatch.setattr(w, "_preds", lambda d: "\n".join(jan).encode())
+    monkeypatch.setattr(w, "_get", lambda p: (_ for _ in ()).throw(AssertionError))
+    b = m.build_private_block("20270103")
+    assert "1月3日の中穴10点" in b and b.count("■") == 10 and "買わずに" in b and "昨日の中穴" not in b
+    assert m.build_private_block("20270102") == "" and m.build_private_block("20270201") == ""
+    monkeypatch.setattr(w, "_preds", lambda d: None)
+    assert "出せません" in m.build_private_block("20270103")

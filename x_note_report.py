@@ -2409,6 +2409,12 @@ def send_note_report(
     except Exception as e:  # noqa: BLE001
         log.warning("[対象レース] 作れない: %s", e)
         watch_block = ""
+    # 中穴10点（本人宛てだけ。2027-01-03 から新聞に載る前日まで）
+    try:
+        from x_mid_picks import build_private_block
+        watch_block += build_private_block(date_str)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[中穴10点・本人用] 作れない: %s", type(e).__name__)
     post_set = watch_block + post_set
     body = post_set + (
         f"🌅 朝版（Morning Edition）　生成日時: {datetime.now(JST).strftime('%Y/%m/%d %H:%M')}\n"
