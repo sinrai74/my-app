@@ -16,6 +16,7 @@ import argparse
 import datetime as dt
 import gzip
 import hashlib
+import functools
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import PARSER_VERSION, archive, dataset, features, fetch, machine, model, morning, parse_b, parse_k, technique
+from . import PARSER_VERSION, archive, dataset, features, fetch, machine, model, morning, parse_b, parse_k, speed, technique
 from .layout import LAYOUT_VERSION
 
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -84,31 +85,35 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
     try:
         cols_of = {}
         for lag in lags:
-            for y, fy in features.build_years(data, lag, h):
+            for i, (_, fy) in enumerate(features.build_years(data, lag, h, parts=3)):
                 fy = fy[fy["race_id"].isin(usable) & ~fy["date"].dt.strftime("%Y-%m-%d").isin(stop_days)
                         & (fy["date"] <= pd.Timestamp(end)) & (fy["date"] >= t0)]
                 cols_of[lag] = cols = features.feature_columns(fy)
                 keep = ["race_id", "date", "result_class", "finish_position", "won"]
                 fy = fy[keep + [c for c in cols if c not in keep]].copy()
                 fy[cols] = fy[cols].astype("float32")
-                fy.to_pickle(tmp / f"lag{lag}_{y}.pkl")
+                fy.to_pickle(tmp / f"lag{lag}_{i:03d}.pkl")
                 del fy
                 gc.collect()
         results, conds = data["results"], data.get("race_conditions")
         del data, h, races
-        gc.collect()
+        features.release()
 
-        def load(lag: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-            parts = [pd.read_pickle(q) for q in sorted(tmp.glob(f"lag{lag}_*.pkl"))]
-            tr = pd.concat([q[q["date"] < v0] for q in parts], ignore_index=True)
-            va = pd.concat([q[q["date"] >= v0] for q in parts], ignore_index=True)
-            return tr, va
+        def load(lag: int, valid: bool) -> pd.DataFrame:
+            """学習（valid=False）か検証（True）の表。大きいので、使う直前に読み、使ったら捨てる。"""
+            parts = []
+            for q in sorted(tmp.glob(f"lag{lag}_*.pkl")):
+                x = pd.read_pickle(q)
+                parts.append(x[(x["date"] >= v0) == valid])
+                del x
+            return pd.concat(parts, ignore_index=True)
 
         for lag in lags:
             cols = cols_of[lag]
-            tr, va = load(lag)
-            gc.collect()
-            m = model.StrengthModel().fit(tr, va, cols)
+            get_tr = functools.partial(load, lag, False)
+            va = load(lag, True)
+            features.release()
+            m = model.StrengthModel().fit(get_tr, va, cols)
             out = data_dir / "models" / f"lag{lag}"
             out.mkdir(parents=True, exist_ok=True)
             m.booster.save_model(str(out / "model.txt"), num_iteration=m.booster.best_iteration)
@@ -118,26 +123,26 @@ def train(data_dir: Path, end: dt.date, years: int, cache: Path | None, lags=(1,
                     "valid": [str(v0.date()), str(end)], "best_iter": int(m.booster.best_iteration),
                     "model_sha256": _sha(txt), "code_commit": _code_commit(), "parser_version": PARSER_VERSION,
                     "layout_version": LAYOUT_VERSION, "created_at": now_jst().isoformat(timespec="seconds"),
-                    "n_train_races": int(tr["race_id"].nunique()), "data_start_year": ys[0]}
+                    "n_train_races": m.n_train_races, "data_start_year": ys[0]}
             if stages:
-                _fit_stages_and_calib(out, m, tr, va, cols, meta)
+                _fit_stages_and_calib(out, m, get_tr, va, cols, meta)
             del m
             gc.collect()
             (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
             metas.append(meta)
             print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
             if pre and lag == 1:
-                metas.append(_train_pre(data_dir, results, tr, va, cols, meta, conds))
-            del tr, va
+                metas.append(_train_pre(data_dir, results, get_tr, va, cols, meta, conds))
+            del va
             gc.collect()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return metas
 
 
-def _fit_stages_and_calib(out: Path, m1, tr: pd.DataFrame, va: pd.DataFrame, cols: list[str], meta: dict):
+def _fit_stages_and_calib(out: Path, m1, get_tr, va: pd.DataFrame, cols: list[str], meta: dict):
     """2着・3着のモデル（Project 28）を順に学習して保存し、検証の期間の3連単の確率から帯ごとの補正の表
-    （Project 29。期待値の判断だけに使う）を作って meta に入れる。m1：学習済みの1着のモデル。"""
+    （Project 29。期待値の判断だけに使う）を作って meta に入れる。m1：学習済みの1着のモデル。get_tr：学習の表を返す関数。"""
     import gc
     v = va.sort_values(["race_id", "lane"]).reset_index(drop=True)
     v = v[v["result_class"].notna() & (v["result_class"] != "absent")].reset_index(drop=True)
@@ -147,14 +152,14 @@ def _fit_stages_and_calib(out: Path, m1, tr: pd.DataFrame, va: pd.DataFrame, col
     for k in (2, 3):
         # 上の着の艇番で条件を付ける（Project 34）
         scols = cols + model.COND[k]
-        sm = model.StrengthModel().fit(model.stage_data(tr, k, cond=True), model.stage_data(va, k, cond=True),
+        sm = model.StrengthModel().fit(lambda k=k: model.stage_data(get_tr(), k, cond=True), model.stage_data(va, k, cond=True),
                                        scols, fit_lam=False)
         fn = f"model_s{k}.txt"
         sm.booster.save_model(str(out / fn), num_iteration=sm.booster.best_iteration)
         meta["stages"][str(k)] = {"file": fn, "temp": sm.temp, "best_iter": int(sm.booster.best_iteration),
                                   "sha256": _sha((out / fn).read_bytes()), "cond": True, "features": scols}
         sms[k] = sm
-        gc.collect()
+        features.release()
     pr = model.race_probabilities_cond(v, sms[2], sms[3])
     del sms
     act = model.actual_trifecta(v).reindex(pr["race_id"]).to_numpy()
@@ -164,15 +169,16 @@ def _fit_stages_and_calib(out: Path, m1, tr: pd.DataFrame, va: pd.DataFrame, col
     gc.collect()
 
 
-def _train_pre(data_dir: Path, results: pd.DataFrame, tr: pd.DataFrame, va: pd.DataFrame, cols: list[str],
+def _train_pre(data_dir: Path, results: pd.DataFrame, get_tr, va: pd.DataFrame, cols: list[str],
                base_meta: dict, conds: pd.DataFrame | None = None) -> dict:
-    """朝のモデルの学習・検証の表（tr・va）に直前の列を足して（その場で書き足す）、直前のモデルを作る。"""
+    """朝のモデルの学習・検証の表に直前の列を足して、直前のモデルを作る。get_tr：学習の表を返す関数。"""
     import gc
     from . import beforeinfo
     ex = beforeinfo.ex_from_results(results).set_index(["race_id", "lane"])
     co = beforeinfo.course_from_results(results).set_index(["race_id", "lane"])
     wv = None if conds is None else beforeinfo.wave_from_conditions(conds).drop_duplicates("race_id").set_index("race_id")
-    for f in (tr, va):
+
+    def add(f: pd.DataFrame) -> pd.DataFrame:
         key = pd.MultiIndex.from_arrays([f["race_id"], f["lane"].astype(int)])
         for k in beforeinfo.EX:
             f[k] = ex[k].reindex(key).to_numpy()
@@ -182,11 +188,17 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, tr: pd.DataFrame, va: pd.D
         # 進入コース（Project 29）：学習は K の実際の進入、本番は締切3分前のページの展示の進入（実際と約 94% 一致）
         for k in beforeinfo.COURSE:
             f[k] = co[k].reindex(key).to_numpy()
+        return f
+
+    def get_pre() -> pd.DataFrame:
+        return add(get_tr())
+    add(va)
     pcols = cols + beforeinfo.EX + (beforeinfo.WAVE if wv is not None else []) + beforeinfo.COURSE
-    cover = {k: float(pd.concat([tr[k], va[k]]).notna().mean()) for k in ("ex", "course")}
-    del ex, co, wv
+    x = get_pre()[["ex", "course"]]
+    cover = {k: float(pd.concat([x[k], va[k]]).notna().mean()) for k in ("ex", "course")}
+    del x
     gc.collect()
-    m = model.StrengthModel().fit(tr, va, pcols)
+    m = model.StrengthModel().fit(get_pre, va, pcols)
     out = data_dir / "models" / "pre"
     # 前の直前のモデルを models/pre_prev に残す（2026-12-22）。月曜は学習が朝の予測（6:53）より後に終わることがあり、
     # その日の朝の予測は前のモデルなので、直前の予測は前のモデル（pre_prev）で作る（pre._Day）。
@@ -202,10 +214,10 @@ def _train_pre(data_dir: Path, results: pd.DataFrame, tr: pd.DataFrame, va: pd.D
             "base_model_sha256": base_meta["model_sha256"], "train": base_meta["train"], "valid": base_meta["valid"],
             "best_iter": int(m.booster.best_iteration), "model_sha256": _sha(txt), "code_commit": _code_commit(),
             "parser_version": PARSER_VERSION, "layout_version": LAYOUT_VERSION,
-            "created_at": now_jst().isoformat(timespec="seconds"), "n_train_races": int(tr["race_id"].nunique()),
+            "created_at": now_jst().isoformat(timespec="seconds"), "n_train_races": m.n_train_races,
             "data_start_year": base_meta.get("data_start_year"),
             "ex_coverage": cover["ex"], "course_coverage": cover["course"]}
-    _fit_stages_and_calib(out, m, tr, va, pcols, meta)   # 直前のモデルも着順ごと（Project 29）
+    _fit_stages_and_calib(out, m, get_pre, va, pcols, meta)   # 直前のモデルも着順ごと（Project 29）
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print("TRAIN " + json.dumps({k: v for k, v in meta.items() if k != "features"}, ensure_ascii=False), flush=True)
     del m
@@ -381,7 +393,8 @@ def run_morning(data_dir: Path, d: dt.date, cache: Path | None) -> dict:
     f = pd.concat([f, features.window_features(f, h, lag), features.rating_features(f, h, lag),
                    features.women_features(f, features.women_set(data)),
                    technique.technique_features(f, technique.technique_history(data), lag),
-                   machine.machine_features(f, entries, machine.machine_history(data), lag)], axis=1).reset_index(drop=True)
+                   (mach := machine.machine_features(f, entries, machine.machine_history(data), lag)),
+                   speed.speed_features(f, entries, speed.speed_history(data), mach, lag)], axis=1).reset_index(drop=True)
     f = features._finish(f, pd.DataFrame(columns=["race_id", "lane", "finish_position", "result_class"]))
     missing = [c for c in m.features if c not in f.columns]
     if missing:

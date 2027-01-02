@@ -70,7 +70,7 @@ SLIM = {
     "entries": ["race_id", "date", "lane", "racer_no", "age", "weight", "class", "nat_win", "nat_2r", "loc_win",
                 "loc_2r", "motor_no", "motor_2r", "boat_no", "boat_2r", "series_orders"],
     "results": ["race_id", "date", "lane", "racer_no", "finish_position", "result_class", "course", "st_value",
-                "st_flag", "exhibition_time", "motor_no"],
+                "st_flag", "exhibition_time", "motor_no", "race_time_sec"],
     "race_conditions": ["race_id", "weather", "wind_dir", "wind_speed_m", "wave_cm", "winning_technique"],
     "payouts": ["race_id", "bet_type", "combination", "payout_yen", "popularity", "payout_kind"],
 }

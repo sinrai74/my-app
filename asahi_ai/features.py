@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import machine, technique
+from . import machine, speed, technique
 
 CLASS_MAP = {"A1": 4, "A2": 3, "B1": 2, "B2": 1}
 SUM_COLS = ["n", "win", "top2", "top3", "fin_sum", "st_sum", "st_sq", "st_n", "f_cnt", "late_cnt", "mae_cnt",
@@ -362,25 +362,44 @@ def women_features(target: pd.DataFrame, wset: set[str]) -> pd.DataFrame:
                         index=target.index).astype("float32")
 
 
-def build_years(data: dict, lag: int, h: pd.DataFrame | None = None):
-    """年ごとに特徴量を作って順に返す（メモリを抑えるため）。各年の結果は build() の該当部分と同じ。"""
+def release() -> None:
+    """使い終わったメモリを OS に返す（Linux の glibc だけ。ほかの環境では何もしない）。計算には関係しない。"""
+    import ctypes
     import gc
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
+
+
+def build_years(data: dict, lag: int, h: pd.DataFrame | None = None, parts: int = 1):
+    """年ごとに特徴量を作って順に返す（メモリを抑えるため）。各年の結果は build() の該当部分と同じ。
+    parts：1年をさらに月で分ける数（1・2・3・4・6・12）。分けても各行の値は同じ（2027-01-02 に学習したモデルの一致で確認）。"""
     if h is None:
         h = history(data)
     prog = program_features(data)
     rating = rating_features(prog, h, lag)
     wset = women_set(data)
     tech = technique.technique_features(prog, technique.technique_history(data), lag)   # 決まり手と相性（Project 114）
+    release()
     mach = machine.machine_features(prog, data["entries"], machine.machine_history(data), lag)   # モーターとボートの力（Project 115）
-    years = prog["date"].dt.year
+    release()
+    spd = speed.speed_features(prog, data["entries"], speed.speed_history(data), mach, lag)   # 競走タイム・今節の足・隣との差（Project 122）
+    release()
+    years, block = prog["date"].dt.year, (prog["date"].dt.month - 1) // (12 // parts)
     for y in sorted(years.unique()):
-        f = prog.loc[years == y]
-        f = pd.concat([f, window_features(f, h, lag), rating.loc[f.index], women_features(f, wset),
-                       tech.loc[f.index], mach.loc[f.index]], axis=1)
-        race_ids = set(f["race_id"])
-        res = data["results"][data["results"]["race_id"].isin(race_ids)]
-        yield int(y), _finish(f.reset_index(drop=True), res)
-        gc.collect()
+        # 勝率などの集計は、履歴の無い選手を「表の平均」で埋める所があるので、分けずに1年まとめて作る
+        win = window_features(prog.loc[years == y], h, lag)
+        for b in sorted(block[years == y].unique()):
+            f = prog.loc[(years == y) & (block == b)]
+            f = pd.concat([f, win.loc[f.index], rating.loc[f.index], women_features(f, wset),
+                           tech.loc[f.index], mach.loc[f.index], spd.loc[f.index]], axis=1)
+            res = data["results"][data["results"]["race_id"].isin(set(f["race_id"]))]
+            f = _finish(f.reset_index(drop=True), res)
+            yield int(y), f
+            del f, res
+            release()
 
 
 def build(data: dict, lag: int, h: pd.DataFrame | None = None) -> pd.DataFrame:

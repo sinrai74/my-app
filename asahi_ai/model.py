@@ -40,9 +40,24 @@ def make_metric(group_idx: np.ndarray):
 
 def _valid_races(df: pd.DataFrame) -> pd.DataFrame:
     """学習・評価に使う行：出走した艇（欠場を除く）で、1着がちょうど1艇のレース。"""
-    d = df[df["result_class"].notna() & (df["result_class"] != "absent")]
-    wins = d.groupby("race_id")["won"].transform("sum")
-    return d[wins == 1].sort_values(["race_id", "lane"]).reset_index(drop=True)
+    return df.iloc[_valid_order(df)].reset_index(drop=True)
+
+
+def _valid_order(df: pd.DataFrame) -> np.ndarray:
+    """_valid_races の行の位置（並べ替えた後の順）。大きい表の写しを何枚も作らないように、小さい列だけで決める。"""
+    run = (df["result_class"].notna() & (df["result_class"] != "absent")).to_numpy()
+    d = pd.DataFrame({"race_id": df["race_id"].to_numpy(), "lane": df["lane"].to_numpy(), "won": df["won"].to_numpy(),
+                      "pos": np.arange(len(df))})[run]
+    d = d[d.groupby("race_id")["won"].transform("sum") == 1]
+    return d.sort_values(["race_id", "lane"])["pos"].to_numpy()
+
+
+def _matrix(df: pd.DataFrame, rows: np.ndarray, features: list[str]) -> np.ndarray:
+    """df の rows 行・features 列を、学習にそのまま渡せる行列に1列ずつ写す（表の写しを重ねて持たないため）。"""
+    x = np.empty((len(rows), len(features)), dtype=np.result_type(np.float32, *{df[c].dtype for c in features}))
+    for i, c in enumerate(features):
+        x[:, i] = df[c].to_numpy()[rows]
+    return x
 
 
 class StrengthModel:
@@ -60,16 +75,24 @@ class StrengthModel:
 
     def fit(self, train: pd.DataFrame, valid: pd.DataFrame, features: list[str], fit_lam: bool = True):
         import lightgbm as lgb
-        tr, va = _valid_races(train), _valid_races(valid)
+        # train は表そのものか、表を返す関数。関数なら、学習用の形に写したら表をすぐ捨てられる（メモリのため。2027-01-02）
+        if callable(train):
+            train = train()
+        order, va = _valid_order(train), _valid_races(valid)
         self.features = features
-        gtr = pd.factorize(tr["race_id"])[0]
+        gtr = pd.factorize(train["race_id"].iloc[order])[0]
+        ytr = train["won"].iloc[order].reset_index(drop=True)
+        self.n_train_races = int(train["race_id"].nunique())
+        x = _matrix(train, order, features)
+        del train
         gva = pd.factorize(va["race_id"])[0]
-        dtr = lgb.Dataset(tr[features], label=tr["won"], free_raw_data=True, params=dict(self.params))
+        dtr = lgb.Dataset(x, label=ytr, feature_name=list(features), free_raw_data=True, params=dict(self.params))
+        dtr.pandas_categorical = []     # 表のまま渡したときと同じ書き出しにする
         dva = lgb.Dataset(va[features], label=va["won"], reference=dtr, free_raw_data=True, params=dict(self.params))
         # 学習用の形に変えたら元の表は要らない（メモリのため）。区切りを決める乱数の種は params の seed なので、上で渡しておく
+        del x
         dtr.construct()
         dva.construct()
-        del tr
         params = {**self.params, "objective": make_objective(gtr), "metric": "None"}
         # 検証の評価は検証の集合のグループで行う
         evals = {}
@@ -226,7 +249,8 @@ def stage_data(df: pd.DataFrame, k: int, cond: bool = False) -> pd.DataFrame:
         if k == 3:
             w2 = lane_of(2).reindex(df["race_id"]).to_numpy()
             use &= ~np.isnan(w2)
-    d = df[use].copy()          # 写しは1回だけ（メモリのため）
+    pos = np.flatnonzero(use)   # 1列ずつ写す（表の写しを重ねて持たないため）
+    d = pd.DataFrame({c: df[c].array.take(pos) for c in df.columns}, index=df.index[pos], copy=False)
     if cond:
         d = _add_cond(d, k, w1[use], None if w2 is None else w2[use])
     d["won"] = (fp[use] == k).astype(int)
