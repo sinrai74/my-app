@@ -207,6 +207,13 @@ def _manshuu(r: dict) -> bool:
     return (r.get("payout") or 0) > MANSHUU_PAYOUT
 
 
+HIGH_PAYOUT = 5000   # 50倍以上（投稿・答え合わせの画像の「50倍以上」。2027-01-02 まで万舟だけを数えていて、文と合っていなかった）
+
+
+def _high(r: dict) -> bool:
+    return (r.get("payout") or 0) >= HIGH_PAYOUT
+
+
 def _check_marks(items: list[dict], races: dict) -> Optional[dict]:
     """注目選手（◎○▲）の1着率・3着以内の率（2026-12-18、本人「前日の注目選手の1着率もメールの結果に組み込める？」）。
     items: [{"venue_num", "race", "rank"(1〜10 の掲載順), "marks": [{"mark","lane","top1"}]}]。
@@ -277,6 +284,7 @@ def check_day(ymd: str, paper: Optional[dict], k: Optional[dict]) -> dict:
         "danger_top10": _check_races(danger_all[:10], races, _flew),
         "manshuu_all": _check_races(manshuu.get("races", []), races, _manshuu),
         "manshuu_top10": _check_races(manshuu.get("top10", []), races, _manshuu),
+        "manshuu_top10_high": _check_races(manshuu.get("top10", []), races, _high),
         "hot_motor": _check_motors(paper.get("hot_motor", []), k["motors"]) if "hot_motor" in paper else None,
         "awakening_motor": (_check_motors(paper.get("awakening_motor", []), k["motors"])
                             if "awakening_motor" in paper else None),

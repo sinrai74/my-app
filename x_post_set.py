@@ -105,7 +105,7 @@ def answer_post(summary: dict) -> str:
         f"危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました",
     ]
     if summary.get("manshuu_total"):
-        lines.append(f"万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした")
+        lines.append(f"万舟警報：{summary['manshuu_total']}件中{summary['high_count']}件が50倍以上でした")
     mk = ((summary.get("danger_marks") or {}).get("top10") or {}).get("◎")
     if mk and mk.get("n"):
         lines.append(f"注目の◎は1着{mk['win']}回・3着以内{mk['top3']}回（{mk['n']}レース）")
@@ -123,7 +123,7 @@ def _hit_names(summary: dict) -> list[str]:
     X は文字数が少ないので、レース番号を外して場の名前だけにする（検索に効くのは場の名前）。"""
     import re
     out = []
-    for nm in (summary.get("danger_hit_races") or []) + (summary.get("manshuu_hit_races") or []):
+    for nm in (summary.get("danger_hit_races") or []) + (summary.get("high_hit_races") or []):
         v = re.sub(r"\d+R$", "", nm)
         if v and v not in out:
             out.append(v)
@@ -152,7 +152,8 @@ def note_title(date_str: str) -> str:
     return f"1マーク朝刊 {int(date_str[4:6])}月{int(date_str[6:8])}日号｜崩れそうな1号艇と荒れそうなレース"
 
 
-def build_post_set(data: dict | None, date_str: str, summary: dict | None = None, calm: dict | None = None) -> str:
+def build_post_set(data: dict | None, date_str: str, summary: dict | None = None, calm: dict | None = None,
+                   month: str = "") -> str:
     data = data or {}
     if summary is None:
         try:
@@ -176,6 +177,8 @@ def build_post_set(data: dict | None, date_str: str, summary: dict | None = None
         parts += ["【X ④ 昨日の「万舟が出にくい」の答え合わせ】画像なし", calm["answer"], ""]
     if calm.get("today"):
         parts += ["【X ⑤ 今日の「万舟が出にくい」4レース】画像なし", calm["today"], ""]
+    if month:
+        parts += ["【X ⑥ 先月の成績（月に1回）】画像なし", month, ""]
     parts += ["【note タイトル】", note_title(date_str), ""]
     parts += ["【note ハッシュタグ】", "#競艇 #ボートレース #競艇予想 #1マーク朝刊", ""]
     parts += ["【note 本文（無料部分）ここから下をそのまま貼る】", free_section_text(data, summary), ""]
@@ -206,11 +209,11 @@ def free_section_html(data: dict | None, summary: dict | None = None) -> str:
     if summary:
         out.append(f"<h3>昨日（{e(summary['date_disp'])}）の答え合わせ</h3><ul>")
         dn = summary.get("danger_hit_races") or []
-        mn = summary.get("manshuu_hit_races") or []
+        mn = summary.get("high_hit_races") or []
         out.append(f"<li>危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました"
                    + (f"（{e('・'.join(dn))}）" if dn else "") + "</li>")
         if summary.get("manshuu_total"):
-            out.append(f"<li>万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした"
+            out.append(f"<li>万舟警報：{summary['manshuu_total']}件中{summary['high_count']}件が50倍以上でした"
                        + (f"（{e('・'.join(mn))}）" if mn else "") + "</li>")
         out.append("</ul>")
     danger = (data.get("all_danger") or [])[:3]
@@ -249,11 +252,11 @@ def free_section_text(data: dict | None, summary: dict | None = None) -> str:
     if summary:
         L.append(f"【昨日（{summary['date_disp']}）の答え合わせ】")
         dn = summary.get("danger_hit_races") or []
-        mn = summary.get("manshuu_hit_races") or []
+        mn = summary.get("high_hit_races") or []
         L.append(f"・危険艇速報：{summary['boat1_total']}件中{summary['boat1_flew']}件で1号艇が負けました"
                  + (f"（{'・'.join(dn)}）" if dn else ""))
         if summary.get("manshuu_total"):
-            L.append(f"・万舟警報：{summary['manshuu_total']}件中{summary['manshuu_count']}件が50倍以上でした"
+            L.append(f"・万舟警報：{summary['manshuu_total']}件中{summary['high_count']}件が50倍以上でした"
                      + (f"（{'・'.join(mn)}）" if mn else ""))
         L.append("")
     danger = (data.get("all_danger") or [])[:3]

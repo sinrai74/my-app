@@ -790,6 +790,8 @@ def get_yesterday_summary() -> dict:
         "danger_all":      da,
         "manshuu_count":   mt["hit"],
         "manshuu_total":   mt["done"],
+        "high_count":      res["manshuu_top10_high"]["hit"],   # 50倍以上
+        "high_hit_races":  _race_names(res["manshuu_top10_high"].get("hit_keys")),
         # 注目選手の1着率・3着以内（2026-12-18、X の答え合わせの画像用）
         "danger_marks":    res.get("danger_marks"),
         "manshuu_key":     res.get("manshuu_key"),

@@ -4,7 +4,7 @@ import os
 
 import x_post_set as ps
 
-SM = {"date_disp": "12/14", "boat1_total": 10, "boat1_flew": 8, "manshuu_total": 10, "manshuu_count": 5}
+SM = {"date_disp": "12/14", "boat1_total": 10, "boat1_flew": 8, "manshuu_total": 10, "manshuu_count": 2, "high_count": 5}
 D = {"all_danger": [{"venue": "浜名湖", "race": 8, "close_time": "13:54", "racer": "山崎 善庸", "lose_prob": 90,
                      "reason": "平均ST遅れ"}] * 4,
      "all_manshuu": [{"venue": "常滑", "race": 3, "key_reason": "6号艇が強い"}] * 4}
@@ -15,6 +15,10 @@ def test_posts_fit_x():
         assert t and ps.x_weight(t) <= 280
     for bad in ("必勝", "確実", "絶対"):
         assert bad not in ps.build_post_set(D, "20261216", summary=SM)
+
+
+def test_answer_uses_50x_count():
+    assert "10件中5件が50倍以上" in ps.answer_post(SM) and "10件中5件が50倍以上" in ps.free_section_text(D, summary=SM)
 
 
 def test_today_only_top3():

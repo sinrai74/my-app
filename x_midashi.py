@@ -192,7 +192,7 @@ def generate_answer(summary: dict, output_path: str) -> str | None:
         y += 22
         if summary.get("manshuu_total"):
             x = pill(x0, y, "万舟警報 上位10件", ORANGE_D)
-            d.text((x, y + 2), f"50倍以上 {summary['manshuu_count']}/{summary['manshuu_total']}", font=f_big, fill=NAVY)
+            d.text((x, y + 2), f"50倍以上 {summary['high_count']}/{summary['manshuu_total']}", font=f_big, fill=NAVY)
             y += 60
             k = ((summary.get("manshuu_key") or {}).get("top10") or {})
             if k.get("n"):

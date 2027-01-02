@@ -2372,7 +2372,13 @@ def send_note_report(
         except Exception as e:  # noqa: BLE001
             log.warning("[万舟が出にくいレース] 作れない: %s", type(e).__name__)
             calm = {}
-        post_set = build_post_set(data, date_str, calm=calm)
+        try:
+            from x_month_report import build_month_post
+            month = build_month_post(date_str)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[先月の成績] 作れない: %s", type(e).__name__)
+            month = ""
+        post_set = build_post_set(data, date_str, calm=calm, month=month)
     except Exception as e:  # noqa: BLE001
         log.warning("[投稿セット] 作れない: %s", e)
         post_set = ""
