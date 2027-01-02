@@ -2366,7 +2366,13 @@ def send_note_report(
 
     try:
         from x_post_set import build_post_set
-        post_set = build_post_set(data, date_str)
+        try:
+            from x_calm_races import build_calm_posts
+            calm = build_calm_posts(date_str)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[万舟が出にくいレース] 作れない: %s", type(e).__name__)
+            calm = {}
+        post_set = build_post_set(data, date_str, calm=calm)
     except Exception as e:  # noqa: BLE001
         log.warning("[投稿セット] 作れない: %s", e)
         post_set = ""

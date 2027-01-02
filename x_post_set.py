@@ -152,7 +152,7 @@ def note_title(date_str: str) -> str:
     return f"1マーク朝刊 {int(date_str[4:6])}月{int(date_str[6:8])}日号｜崩れそうな1号艇と荒れそうなレース"
 
 
-def build_post_set(data: dict | None, date_str: str, summary: dict | None = None) -> str:
+def build_post_set(data: dict | None, date_str: str, summary: dict | None = None, calm: dict | None = None) -> str:
     data = data or {}
     if summary is None:
         try:
@@ -170,6 +170,12 @@ def build_post_set(data: dict | None, date_str: str, summary: dict | None = None
     if t:
         parts += [f"【X ② 今日の注目】画像：x_top3_{date_str}.jpg を付ける", t, ""]
     parts += ["【X ③ ②への返信】", reply_post(), ""]
+    # 万舟が出にくい4レース（2027-01-02 本人の依頼、x_calm_races）
+    calm = calm or {}
+    if calm.get("answer"):
+        parts += ["【X ④ 昨日の「万舟が出にくい」の答え合わせ】画像なし", calm["answer"], ""]
+    if calm.get("today"):
+        parts += ["【X ⑤ 今日の「万舟が出にくい」4レース】画像なし", calm["today"], ""]
     parts += ["【note タイトル】", note_title(date_str), ""]
     parts += ["【note ハッシュタグ】", "#競艇 #ボートレース #競艇予想 #1マーク朝刊", ""]
     parts += ["【note 本文（無料部分）ここから下をそのまま貼る】", free_section_text(data, summary), ""]
